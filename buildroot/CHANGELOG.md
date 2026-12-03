@@ -1,3 +1,10 @@
+## 2026.12.5
+- iron-compositor: a touch without any motion for 30s is stuck (the eGalax
+  controllers lose releases), the app gets it cancelled and the rest of that
+  touch is ignored, logged as `touch: slot N down for Ns without motion`
+- iron-compositor: the touch summary with the fingers still down repeats every
+  minute while a finger is stuck (was once an hour), for the lvgd touch test
+
 ## 2026.12.4
 - 2026.12.1 to 2026.12.3 were only test builds on two devices
 - first image from master, requires image 2026.11.2 so devices completed the
