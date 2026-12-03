@@ -6,7 +6,8 @@
 //! display, how long fingers were down, touches that came again without a
 //! release, fingers still down and where on the screen the touches were (a
 //! 4x3 grid). A finger held for more than 30s is logged right away, that's
-//! what a controller looks like which lost a release.
+//! what a controller looks like which lost a release, as is a touch the
+//! compositor cancelled because it was stuck without motion.
 
 use crate::state::State;
 use crate::stats::LimitedWarn;
@@ -20,7 +21,7 @@ use tracing::{info, warn};
 
 const SUMMARY: Duration = Duration::from_secs(60);
 const CHECK: Duration = Duration::from_secs(10);
-const HELD_TOO_LONG: Duration = Duration::from_secs(30);
+pub const HELD_TOO_LONG: Duration = Duration::from_secs(30);
 const STUCK_REPEAT: Duration = Duration::from_secs(3600);
 const SHORT: Duration = Duration::from_millis(50);
 const COLS: usize = 4;
@@ -39,6 +40,7 @@ pub struct TouchStats {
 	ups: u32,
 	cancels: u32,
 	again: u32,
+	stuck: u32,
 	held: Vec<Duration>,
 	grid: [u32; COLS * ROWS],
 	fingers: HashMap<i32, Finger>,
@@ -56,6 +58,7 @@ impl TouchStats {
 			ups: 0,
 			cancels: 0,
 			again: 0,
+			stuck: 0,
 			held: vec![],
 			grid: [0; COLS * ROWS],
 			fingers: HashMap::new(),
@@ -115,6 +118,21 @@ impl TouchStats {
 		self.fingers.clear();
 	}
 
+	/// The touch on this slot had no motion for too long and was cancelled.
+	pub fn stuck(&mut self, slot: i32, pos: Point<f64, Logical>) {
+		self.stuck += 1;
+		let held = self.fingers.get_mut(&slot).map(|f| {
+			// no second warning that it is held
+			f.warned = true;
+			f.since.elapsed()
+		});
+		warn!(
+			"touch: slot {slot} down for {}s without motion at {}, cancelled",
+			held.unwrap_or_default().as_secs(),
+			fmt_pos(Some((pos.x as i32, pos.y as i32)))
+		);
+	}
+
 	fn check(&mut self) {
 		for (slot, f) in &mut self.fingers {
 			let held = f.since.elapsed();
@@ -135,7 +153,10 @@ impl TouchStats {
 		let stuck_logged = self
 			.stuck_logged
 			.is_some_and(|t| t.elapsed() < STUCK_REPEAT);
-		if self.downs > 0 || (!self.fingers.is_empty() && !stuck_logged) {
+		if self.downs > 0
+			|| self.stuck > 0
+			|| (!self.fingers.is_empty() && !stuck_logged)
+		{
 			info!("{}", self.summary());
 			if self.downs == 0 {
 				self.stuck_logged = Some(Instant::now());
@@ -189,12 +210,14 @@ impl TouchStats {
 
 		format!(
 			"touch: {} down ({} woke the display), {} up, {} cancel, {} down \
-			 again without release, held {held}, still down [{}], grid {}",
+			 again without release, {} stuck cancelled, held {held}, still \
+			 down [{}], grid {}",
 			self.downs,
 			self.woke,
 			self.ups,
 			self.cancels,
 			self.again,
+			self.stuck,
 			fingers.join(", "),
 			grid.join("/")
 		)
@@ -212,6 +235,7 @@ pub fn start(state: &mut State) {
 	let res = state.loop_handle.insert_source(
 		Timer::from_duration(CHECK),
 		|_, _, state| {
+			state.cancel_stuck_touches();
 			state.touch_stats.check();
 			TimeoutAction::ToDuration(CHECK)
 		},
@@ -241,7 +265,13 @@ mod tests {
 		assert!(line.contains("1 down again without release"));
 		assert!(line.contains("1 under 50ms"));
 		assert!(line.contains("still down [slot 1 0s at 1190,890]"));
+		assert!(line.contains("0 stuck cancelled"));
 		assert!(line.ends_with("grid 1,0,0,0/0,0,0,0/0,0,0,2"), "{line}");
+
+		// the compositor cancels the finger as stuck
+		s.stuck(1, (1190.0, 890.0).into());
+		assert!(s.fingers[&1].warned);
+		assert!(s.summary().contains("1 stuck cancelled"));
 
 		s.cancel();
 		assert!(s.summary().contains("still down []"));
