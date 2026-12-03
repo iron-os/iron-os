@@ -16,7 +16,8 @@ A touch on a display that is off only wakes the display, the touch is not passed
 A touch that goes down within 10px of a screen border is ignored and doesn't wake the display:
 the eGalax controllers of the lvgd frames make up touches at the very edge (mostly the bottom
 corners) and hold them for minutes, chromium then takes real taps as a second finger. Once such a
-touch moves further in it is a real one (a swipe from the edge) and the app gets a down there.
+touch moves more than 40px in it is a real one (a swipe from the edge) and the app gets a down
+there; the phantoms jitter a few px, so leaving the edge needs more than going down there.
 Touches still down are cancelled when the display turns off or the touchscreen disappears. A
 touch without any motion for 30s is stuck (eGalax controllers lose releases, a real finger always
 jitters): the app gets it cancelled (or an up if another finger is down) and the rest of it is

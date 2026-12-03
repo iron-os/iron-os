@@ -4,8 +4,9 @@
 //! - a touch on a dark display only wakes it, the client doesn't get it
 //! - a touch which goes down within EDGE px of a screen border is ignored
 //!   (no down for the client, no wake up), the phantom touches always are
-//!   at the very edge; once it moves further in it is a real touch (a swipe
-//!   from the edge) and the client gets a down there
+//!   at the very edge; once it moves further than EDGE_LEAVE px in it is a
+//!   real touch (a swipe from the edge) and the client gets a down there,
+//!   the phantoms jitter a few px, so leaving needs more than going down
 //! - a new down on a slot which is still down first ends the old touch
 //! - all touches are cancelled when the display turns off or the
 //!   touchscreen disappears
@@ -28,6 +29,9 @@ type Pos = Point<f64, Logical>;
 /// Distance in px from a screen border in which a touch going down is
 /// ignored.
 const EDGE: f64 = 10.0;
+/// Distance in px from every screen border an ignored edge touch has to
+/// reach to become a real touch.
+const EDGE_LEAVE: f64 = 40.0;
 
 #[derive(Default)]
 pub struct Touches {
@@ -61,11 +65,16 @@ impl Touches {
 
 /// If the position is within EDGE px of a border of the output.
 fn at_edge(pos: Pos, output: Rectangle<i32, Logical>) -> bool {
+	edge_distance(pos, output) <= EDGE
+}
+
+/// Distance in px to the nearest border of the output.
+fn edge_distance(pos: Pos, output: Rectangle<i32, Logical>) -> f64 {
 	let left = pos.x - output.loc.x as f64;
 	let top = pos.y - output.loc.y as f64;
 	let right = (output.loc.x + output.size.w - 1) as f64 - pos.x;
 	let bottom = (output.loc.y + output.size.h - 1) as f64 - pos.y;
-	left.min(top).min(right).min(bottom) <= EDGE
+	left.min(top).min(right).min(bottom)
 }
 
 impl State {
@@ -147,7 +156,7 @@ impl State {
 		let edge = self.touches.edge.iter().position(|s| *s == slot);
 		if let Some(i) = edge {
 			let output = self.output_size();
-			if output.is_none_or(|o| at_edge(pos, o)) {
+			if output.is_none_or(|o| edge_distance(pos, o) <= EDGE_LEAVE) {
 				return;
 			}
 			self.touches.edge.swap_remove(i);
@@ -377,5 +386,12 @@ mod tests {
 		let output = Rectangle::new((1920, 0).into(), (1920, 1080).into());
 		assert!(at_edge((1925.0, 540.0).into(), output));
 		assert!(!at_edge((1940.0, 540.0).into(), output));
+
+		// a phantom jittering a few px in stays in the zone for leaving
+		let output = Rectangle::new((0, 0).into(), (1920, 1080).into());
+		let leave = |x, y| edge_distance((x, y).into(), output) > EDGE_LEAVE;
+		assert!(!leave(1904.0, 1066.0));
+		assert!(!leave(39.0, 540.0));
+		assert!(leave(960.0, 1000.0));
 	}
 }

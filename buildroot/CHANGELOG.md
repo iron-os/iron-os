@@ -2,8 +2,8 @@
 - iron-compositor: a touch which goes down within 10px of a screen border is
   ignored (no down for the app, no display wake up), the phantom touches of the
   eGalax controllers are always at the very edge (bottom corners); it becomes a
-  real touch once it moves further in. The minute summary counts them as
-  `edge ignored`
+  real touch once it moves more than 40px in (the phantoms jitter a few px).
+  The minute summary counts them as `edge ignored`
 
 ## 2026.12.5
 - iron-compositor: a touch without any motion for 30s is stuck (the eGalax
