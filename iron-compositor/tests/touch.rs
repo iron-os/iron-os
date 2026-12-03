@@ -1,6 +1,6 @@
 //! Starts the compositor headless with a wayland client and checks which
-//! touch events the client gets, especially for lost releases and touches
-//! still down when the display turns off.
+//! touch events the client gets, especially for lost releases, touches
+//! still down when the display turns off and touches at the screen edge.
 //!
 //! Needs a render node and the test-input feature:
 //! `cargo test --features test-input`
@@ -323,4 +323,62 @@ fn touch_events() {
 		&["inject down 2 0.5 0.5", "inject frame", "inject cancel"],
 	);
 	assert_eq!(ev, ["down 2", "frame", "motion 2", "cancel"]);
+
+	// a phantom touch at the screen edge is ignored
+	let ev = touch(
+		&dir,
+		&mut c,
+		&mut queue,
+		&[
+			"inject down 3 0 0.999",
+			"inject frame",
+			"inject motion 3 0.001 0.998",
+			"inject frame",
+			"inject up 3",
+			"inject frame",
+		],
+	);
+	assert!(ev.is_empty(), "{ev:?}");
+
+	// and doesn't wake the display
+	touch(&dir, &mut c, &mut queue, &["display off"]);
+	let ev = touch(
+		&dir,
+		&mut c,
+		&mut queue,
+		&["inject down 3 0.999 0.999", "inject frame"],
+	);
+	assert!(ev.is_empty(), "{ev:?}");
+	assert!(debug(&dir, "stats").contains("\"awake\":false"));
+
+	// once it moves in it wakes the display, the client doesn't get it
+	let ev = touch(
+		&dir,
+		&mut c,
+		&mut queue,
+		&["inject motion 3 0.5 0.5", "inject frame", "inject up 3"],
+	);
+	assert!(ev.is_empty(), "{ev:?}");
+	assert!(debug(&dir, "stats").contains("\"awake\":true"));
+
+	// a swipe from the edge is a real touch once it leaves the edge
+	let ev = touch(
+		&dir,
+		&mut c,
+		&mut queue,
+		&[
+			"inject down 4 0 0.5",
+			"inject frame",
+			"inject motion 4 0.1 0.5",
+			"inject frame",
+			"inject motion 4 0.2 0.5",
+			"inject frame",
+			"inject up 4",
+			"inject frame",
+		],
+	);
+	assert_eq!(
+		ev,
+		["down 4", "frame", "motion 4", "frame", "up 4", "frame"]
+	);
 }
