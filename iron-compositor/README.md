@@ -28,10 +28,10 @@ Not implemented, on purpose for a kiosk:
 ## Logs
 The journal (40M on Iron OS) gets:
 - `stats:` once a minute while frames are drawn: fps, render and flip times, failed frames
-- `touch:` once a minute with touches: touches, how many only woke the display, how long fingers
-  were down, touches again without a release, fingers still down and a 4x3 grid of where the
-  touches were, stuck touches cancelled; a finger held for more than 30s and a stuck touch
-  cancelled are a warning right away
+- `touch:` once a minute with touches or while a finger is still down: touches, how many only woke
+  the display, how long fingers were down, touches again without a release, fingers still down and
+  a 4x3 grid of where the touches were, stuck touches cancelled; a finger held for more than 30s
+  and a stuck touch cancelled are a warning right away
 - errors and warnings, repeating ones at most once a minute, panics as `panic: ...`
 
 ## Debugging

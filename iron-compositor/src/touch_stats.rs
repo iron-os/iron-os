@@ -22,7 +22,9 @@ use tracing::{info, warn};
 const SUMMARY: Duration = Duration::from_secs(60);
 const CHECK: Duration = Duration::from_secs(10);
 pub const HELD_TOO_LONG: Duration = Duration::from_secs(30);
-const STUCK_REPEAT: Duration = Duration::from_secs(3600);
+// every minute for now, while we watch the stuck touches of the lvgd frames
+// (the issue check only sees the last lines of the journal), was an hour
+const STUCK_REPEAT: Duration = SUMMARY;
 const SHORT: Duration = Duration::from_millis(50);
 const COLS: usize = 4;
 const ROWS: usize = 3;
@@ -149,7 +151,7 @@ impl TouchStats {
 		if self.since.elapsed() < SUMMARY {
 			return;
 		}
-		// a finger which is stuck for good is repeated only once an hour
+		// a finger which is stuck for good is repeated every STUCK_REPEAT
 		let stuck_logged = self
 			.stuck_logged
 			.is_some_and(|t| t.elapsed() < STUCK_REPEAT);
