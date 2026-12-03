@@ -2,6 +2,11 @@
 //!
 //! eGalax controllers lose releases and report phantom touches, so:
 //! - a touch on a dark display only wakes it, the client doesn't get it
+//! - a touch which goes down within EDGE px of a screen border is ignored
+//!   (no down for the client, no wake up), the phantom touches always are
+//!   at the very edge; once it moves further than EDGE_LEAVE px in it is a
+//!   real touch (a swipe from the edge) and the client gets a down there,
+//!   the phantoms jitter a few px, so leaving needs more than going down
 //! - a new down on a slot which is still down first ends the old touch
 //! - all touches are cancelled when the display turns off or the
 //!   touchscreen disappears
@@ -17,14 +22,24 @@ use std::time::Instant;
 use serde_json::json;
 use smithay::backend::input::TouchSlot;
 use smithay::input::touch::{DownEvent, MotionEvent, UpEvent};
-use smithay::utils::{Logical, Point, SERIAL_COUNTER};
+use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER};
 
 type Pos = Point<f64, Logical>;
+
+/// Distance in px from a screen border in which a touch going down is
+/// ignored.
+const EDGE: f64 = 10.0;
+/// Distance in px from every screen border an ignored edge touch has to
+/// reach to become a real touch.
+const EDGE_LEAVE: f64 = 40.0;
 
 #[derive(Default)]
 pub struct Touches {
 	/// touch points that woke the display, these are not forwarded
 	swallowed: Vec<TouchSlot>,
+	/// touch points which went down at the screen edge and stayed there,
+	/// these are not forwarded
+	edge: Vec<TouchSlot>,
 	/// touch points the client got a down for and no up yet
 	forwarded: Vec<Forwarded>,
 }
@@ -48,15 +63,53 @@ impl Touches {
 	}
 }
 
+/// If the position is within EDGE px of a border of the output.
+fn at_edge(pos: Pos, output: Rectangle<i32, Logical>) -> bool {
+	edge_distance(pos, output) <= EDGE
+}
+
+/// Distance in px to the nearest border of the output.
+fn edge_distance(pos: Pos, output: Rectangle<i32, Logical>) -> f64 {
+	let left = pos.x - output.loc.x as f64;
+	let top = pos.y - output.loc.y as f64;
+	let right = (output.loc.x + output.size.w - 1) as f64 - pos.x;
+	let bottom = (output.loc.y + output.size.h - 1) as f64 - pos.y;
+	left.min(top).min(right).min(bottom)
+}
+
 impl State {
 	pub fn touch_down(&mut self, slot: TouchSlot, pos: Option<Pos>, time: u32) {
-		let size = self.output_size().map(|g| g.size);
-		self.touch_stats.down(slot.into(), pos, size, !self.awake);
+		let output = self.output_size();
+		let edge = pos.zip(output).is_some_and(|(p, o)| at_edge(p, o));
+		self.touch_stats.down(
+			slot.into(),
+			pos,
+			output.map(|g| g.size),
+			!self.awake && !edge,
+			edge,
+		);
 
 		// a new down means the controller lost the up of the last touch on
 		// this slot, end that one first
 		self.touches.swallowed.retain(|s| *s != slot);
+		self.touches.edge.retain(|s| *s != slot);
 		self.end_forwarded(slot, time);
+
+		// the controller's phantom touches are at the very edge, neither
+		// the client nor the display should see them
+		if edge {
+			self.touch_event("touch_down", slot, pos, false, true);
+			self.touches.edge.push(slot);
+			return;
+		}
+
+		self.touch_start(slot, pos, time);
+	}
+
+	/// A touch the client and the display should see.
+	fn touch_start(&mut self, slot: TouchSlot, pos: Option<Pos>, time: u32) {
+		// only a real touch hides the mouse cursor, not a phantom at the edge
+		self.hide_cursor();
 
 		// a touch on a dark display only wakes it up, the client should not
 		// get a tap the user could not see
@@ -98,6 +151,20 @@ impl State {
 		let Some(pos) = pos else {
 			return;
 		};
+
+		// an edge touch which moves further in is a real one from now on
+		let edge = self.touches.edge.iter().position(|s| *s == slot);
+		if let Some(i) = edge {
+			let output = self.output_size();
+			if output.is_none_or(|o| edge_distance(pos, o) <= EDGE_LEAVE) {
+				return;
+			}
+			self.touches.edge.swap_remove(i);
+			self.touch_stats.edge_left(slot.into(), pos, !self.awake);
+			self.touch_start(slot, Some(pos), time);
+			return;
+		}
+
 		let Some(f) =
 			self.touches.forwarded.iter_mut().find(|f| f.slot == slot)
 		else {
@@ -132,10 +199,12 @@ impl State {
 	pub fn touch_up(&mut self, slot: TouchSlot, time: u32) {
 		self.touch_stats.up(slot.into());
 
-		let swallowed = self.touches.swallowed.iter().position(|s| *s == slot);
-		if let Some(i) = swallowed {
+		let ignored = self.touches.swallowed.contains(&slot)
+			|| self.touches.edge.contains(&slot);
+		if ignored {
 			self.touch_event("touch_up", slot, None, false, true);
-			self.touches.swallowed.swap_remove(i);
+			self.touches.swallowed.retain(|s| *s != slot);
+			self.touches.edge.retain(|s| *s != slot);
 			return;
 		}
 
@@ -155,6 +224,7 @@ impl State {
 		self.debug.event("touch_cancel", json!({}));
 		self.touch_stats.cancel();
 		self.touches.swallowed.clear();
+		self.touches.edge.clear();
 		self.cancel_touches();
 	}
 
@@ -268,6 +338,7 @@ mod tests {
 		let at = |secs| now - Duration::from_secs(secs);
 		let touches = Touches {
 			swallowed: vec![],
+			edge: vec![],
 			forwarded: vec![
 				Forwarded {
 					slot: Some(0).into(),
@@ -283,5 +354,44 @@ mod tests {
 		};
 		assert_eq!(touches.stuck(now), [(Some(1).into(), (30.0, 40.0).into())]);
 		assert!(touches.stuck(at(2)).is_empty());
+	}
+
+	#[test]
+	fn edge() {
+		let output = Rectangle::new((0, 0).into(), (1920, 1080).into());
+		let edge = |x, y| at_edge((x, y).into(), output);
+		// the phantom touches of the lvgd frames
+		for (x, y) in [
+			(0.0, 1078.0),
+			(0.0, 1077.0),
+			(1914.0, 1076.0),
+			(1919.0, 1079.0),
+			(1919.0, 1073.0),
+		] {
+			assert!(edge(x, y), "{x},{y}");
+		}
+		// corners
+		assert!(edge(0.0, 0.0));
+		assert!(edge(1919.0, 0.0));
+		// borders
+		assert!(edge(960.0, 10.0));
+		assert!(edge(1909.0, 540.0));
+		assert!(edge(960.0, 1069.0));
+		// inside
+		assert!(!edge(960.0, 540.0));
+		assert!(!edge(10.5, 540.0));
+		assert!(!edge(1908.0, 1068.0));
+
+		// an output which is not at 0,0
+		let output = Rectangle::new((1920, 0).into(), (1920, 1080).into());
+		assert!(at_edge((1925.0, 540.0).into(), output));
+		assert!(!at_edge((1940.0, 540.0).into(), output));
+
+		// a phantom jittering a few px in stays in the zone for leaving
+		let output = Rectangle::new((0, 0).into(), (1920, 1080).into());
+		let leave = |x, y| edge_distance((x, y).into(), output) > EDGE_LEAVE;
+		assert!(!leave(1904.0, 1066.0));
+		assert!(!leave(39.0, 540.0));
+		assert!(leave(960.0, 1000.0));
 	}
 }
