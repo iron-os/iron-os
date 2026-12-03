@@ -4,10 +4,12 @@
 //!
 //! Once a minute with touches a line with: touches, how many only woke the
 //! display, how long fingers were down, touches that came again without a
-//! release, fingers still down and where on the screen the touches were (a
-//! 4x3 grid). A finger held for more than 30s is logged right away, that's
-//! what a controller looks like which lost a release, as is a touch the
-//! compositor cancelled because it was stuck without motion.
+//! release, touches ignored at the screen edge, fingers still down (edge
+//! touches too) and where on the screen the touches were (a 4x3 grid). A
+//! finger held for more than 30s is logged right away (edge touches too),
+//! that's what a controller looks like which lost a release or makes up
+//! touches, as is a touch the compositor cancelled because it was stuck
+//! without motion.
 
 use crate::state::State;
 use crate::stats::LimitedWarn;
@@ -33,6 +35,8 @@ struct Finger {
 	since: Instant,
 	pos: Option<(i32, i32)>,
 	warned: bool,
+	/// ignored at the screen edge, not a real touch
+	edge: bool,
 }
 
 pub struct TouchStats {
@@ -42,7 +46,9 @@ pub struct TouchStats {
 	ups: u32,
 	cancels: u32,
 	again: u32,
+	edge: u32,
 	stuck: u32,
+	/// how long real fingers were down
 	held: Vec<Duration>,
 	grid: [u32; COLS * ROWS],
 	fingers: HashMap<i32, Finger>,
@@ -60,6 +66,7 @@ impl TouchStats {
 			ups: 0,
 			cancels: 0,
 			again: 0,
+			edge: 0,
 			stuck: 0,
 			held: vec![],
 			grid: [0; COLS * ROWS],
@@ -75,10 +82,14 @@ impl TouchStats {
 		pos: Option<Point<f64, Logical>>,
 		size: Option<Size<i32, Logical>>,
 		woke: bool,
+		edge: bool,
 	) {
 		self.downs += 1;
 		if woke {
 			self.woke += 1;
+		}
+		if edge {
+			self.edge += 1;
 		}
 
 		if let (Some(pos), Some(size)) = (pos, size) {
@@ -94,6 +105,7 @@ impl TouchStats {
 				since: Instant::now(),
 				pos,
 				warned: false,
+				edge,
 			},
 		);
 		if let Some(old) = old {
@@ -109,8 +121,28 @@ impl TouchStats {
 
 	pub fn up(&mut self, slot: i32) {
 		self.ups += 1;
-		if let Some(f) = self.fingers.remove(&slot) {
+		if let Some(f) = self.fingers.remove(&slot).filter(|f| !f.edge) {
 			self.held.push(f.since.elapsed());
+		}
+	}
+
+	/// The edge touch on this slot moved further in, it is a real one from
+	/// now on (it still counts as went down at the edge, it may have gone
+	/// down before the last summary).
+	pub fn edge_left(
+		&mut self,
+		slot: i32,
+		pos: Point<f64, Logical>,
+		woke: bool,
+	) {
+		if woke {
+			self.woke += 1;
+		}
+		if let Some(f) = self.fingers.get_mut(&slot) {
+			f.edge = false;
+			f.since = Instant::now();
+			f.pos = Some((pos.x as i32, pos.y as i32));
+			f.warned = false;
 		}
 	}
 
@@ -212,13 +244,14 @@ impl TouchStats {
 
 		format!(
 			"touch: {} down ({} woke the display), {} up, {} cancel, {} down \
-			 again without release, {} stuck cancelled, held {held}, still \
-			 down [{}], grid {}",
+			 again without release, {} edge ignored, {} stuck cancelled, \
+			 held {held}, still down [{}], grid {}",
 			self.downs,
 			self.woke,
 			self.ups,
 			self.cancels,
 			self.again,
+			self.edge,
 			self.stuck,
 			fingers.join(", "),
 			grid.join("/")
@@ -256,11 +289,11 @@ mod tests {
 		let size = Some((1200, 900).into());
 		let mut s = TouchStats::new();
 		// a normal tap top left which woke the display
-		s.down(0, Some((10.0, 10.0).into()), size, true);
+		s.down(0, Some((10.0, 10.0).into()), size, true, false);
 		s.up(0);
 		// a finger which never gets released, then the same slot again
-		s.down(1, Some((1190.0, 890.0).into()), size, false);
-		s.down(1, Some((1190.0, 890.0).into()), size, false);
+		s.down(1, Some((1190.0, 890.0).into()), size, false, false);
+		s.down(1, Some((1190.0, 890.0).into()), size, false, false);
 
 		let line = s.summary();
 		assert!(line.starts_with("touch: 3 down (1 woke the display), 1 up"));
@@ -268,6 +301,7 @@ mod tests {
 		assert!(line.contains("1 under 50ms"));
 		assert!(line.contains("still down [slot 1 0s at 1190,890]"));
 		assert!(line.contains("0 stuck cancelled"));
+		assert!(line.contains("0 edge ignored"));
 		assert!(line.ends_with("grid 1,0,0,0/0,0,0,0/0,0,0,2"), "{line}");
 
 		// the compositor cancels the finger as stuck
@@ -277,5 +311,28 @@ mod tests {
 
 		s.cancel();
 		assert!(s.summary().contains("still down []"));
+	}
+
+	#[test]
+	fn edge() {
+		let size = Some((1920, 1080).into());
+		let mut s = TouchStats::new();
+		// a phantom touch in the corner, held and released
+		s.down(0, Some((0.0, 1078.0).into()), size, false, true);
+		s.up(0);
+		// another one the controller holds
+		s.down(1, Some((1919.0, 1079.0).into()), size, false, true);
+		// an edge touch which moves in on the dark display
+		s.down(2, Some((5.0, 540.0).into()), size, false, true);
+		s.edge_left(2, (20.0, 540.0).into(), true);
+		s.up(2);
+
+		let line = s.summary();
+		assert!(line.starts_with("touch: 3 down (1 woke the display)"));
+		assert!(line.contains("3 edge ignored"), "{line}");
+		// only the real touch counts for how long fingers are down
+		assert_eq!(s.held.len(), 1);
+		assert!(line.contains("still down [slot 1 0s at 1919,1079]"));
+		assert!(s.fingers[&1].edge);
 	}
 }
