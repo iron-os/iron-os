@@ -191,7 +191,6 @@ impl State {
 				pointer.frame(self);
 			}
 			InputEvent::TouchDown { event } => {
-				self.hide_cursor();
 				let pos =
 					self.output_pos(|size| event.position_transformed(size));
 				self.touch_down(event.slot(), pos, event.time_msec());
