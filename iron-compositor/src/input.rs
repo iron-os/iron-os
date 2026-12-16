@@ -47,7 +47,7 @@ impl State {
 				if device.has_capability(DeviceCapability::Pointer) {
 					self.pointer_devices =
 						self.pointer_devices.saturating_sub(1);
-					if self.pointer_devices == 0 {
+					if self.pointer_devices == 0 && !self.touch_pointer {
 						self.seat.remove_pointer();
 						self.hide_cursor();
 					}

@@ -124,7 +124,7 @@ fn mouse_click(state: &mut State, x: f64, y: f64) {
 		move |_, _, state| {
 			state.kiosk.click_pending = false;
 			execute_click(state, x, y);
-			if state.pointer_devices == 0 {
+			if state.pointer_devices == 0 && !state.touch_pointer {
 				state.seat.remove_pointer();
 			}
 			TimeoutAction::Drop

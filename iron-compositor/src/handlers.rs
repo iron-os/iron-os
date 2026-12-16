@@ -83,6 +83,8 @@ impl CompositorHandler for State {
 			}
 		}
 
+		self.check_touch_support(surface);
+
 		// and the one of popups
 		self.popups.commit(surface);
 		if let Some(PopupKind::Xdg(popup)) = self.popups.find_popup(surface) {

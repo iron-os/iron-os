@@ -13,6 +13,8 @@
 //! - a touch without any motion for 30s is stuck (a real finger always
 //!   jitters), the client gets it cancelled (or an up if another finger is
 //!   down) and the rest of it is ignored
+//! - a client without wl_touch (e.g. gpui apps) gets the first finger as a
+//!   pointer with the left button pressed, the seat keeps a pointer for it
 
 use crate::state::State;
 use crate::touch_stats::HELD_TOO_LONG;
@@ -20,11 +22,20 @@ use crate::touch_stats::HELD_TOO_LONG;
 use std::time::Instant;
 
 use serde_json::json;
+use smithay::backend::input::ButtonState;
 use smithay::backend::input::TouchSlot;
+use smithay::backend::renderer::utils::with_renderer_surface_state;
+use smithay::input::pointer::{self, ButtonEvent};
 use smithay::input::touch::{DownEvent, MotionEvent, UpEvent};
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER};
+use tracing::info;
 
 type Pos = Point<f64, Logical>;
+
+/// Marks a window whose client was checked for wl_touch.
+struct TouchChecked;
 
 /// Distance in px from a screen border in which a touch going down is
 /// ignored.
@@ -32,6 +43,7 @@ const EDGE: f64 = 10.0;
 /// Distance in px from every screen border an ignored edge touch has to
 /// reach to become a real touch.
 const EDGE_LEAVE: f64 = 40.0;
+const BTN_LEFT: u32 = 0x110;
 
 #[derive(Default)]
 pub struct Touches {
@@ -42,6 +54,8 @@ pub struct Touches {
 	edge: Vec<TouchSlot>,
 	/// touch points the client got a down for and no up yet
 	forwarded: Vec<Forwarded>,
+	/// the touch point a client without wl_touch gets as the pointer
+	pointer: Option<TouchSlot>,
 }
 
 struct Forwarded {
@@ -120,10 +134,22 @@ impl State {
 			return;
 		}
 
-		let (Some(touch), Some(pos)) = (self.seat.get_touch(), pos) else {
+		let Some(pos) = pos else {
 			return;
 		};
 		let under = self.surface_under(pos);
+		if under
+			.as_ref()
+			.is_some_and(|(s, _)| !self.client_has_touch(s))
+		{
+			self.touch_event("touch_down", slot, Some(pos), true, false);
+			self.pointer_touch_down(slot, pos, under, time);
+			return;
+		}
+
+		let Some(touch) = self.seat.get_touch() else {
+			return;
+		};
 		self.touch_event("touch_down", slot, Some(pos), under.is_some(), false);
 		self.touches.forwarded.push(Forwarded {
 			slot,
@@ -162,6 +188,11 @@ impl State {
 			self.touches.edge.swap_remove(i);
 			self.touch_stats.edge_left(slot.into(), pos, !self.awake);
 			self.touch_start(slot, Some(pos), time);
+			return;
+		}
+
+		if self.touches.pointer == Some(slot) {
+			self.pointer_touch_motion(pos, time);
 			return;
 		}
 
@@ -209,6 +240,10 @@ impl State {
 		}
 
 		self.touch_event("touch_up", slot, None, false, false);
+		if self.touches.pointer == Some(slot) {
+			self.pointer_touch_up(time);
+			return;
+		}
 		// an up the client never got a down for is not forwarded
 		self.end_forwarded(slot, time);
 	}
@@ -230,6 +265,9 @@ impl State {
 
 	/// Tells the client that all its touch points are gone.
 	pub fn cancel_touches(&mut self) {
+		if self.touches.pointer.is_some() {
+			self.pointer_touch_up(self.start_time.elapsed().as_millis() as u32);
+		}
 		let forwarded = std::mem::take(&mut self.touches.forwarded);
 		let Some(touch) = self.seat.get_touch() else {
 			return;
@@ -280,6 +318,125 @@ impl State {
 			self.end_forwarded(slot, time);
 		}
 		self.touch_frame();
+	}
+
+	/// If the client of the surface bound wl_touch, gpui for example only
+	/// binds wl_pointer.
+	fn client_has_touch(&self, surface: &WlSurface) -> bool {
+		let Some(client) = surface.client() else {
+			return true;
+		};
+		let mut has_touch = false;
+		let _ = self.display_handle.backend_handle().with_all_objects_for(
+			client.id(),
+			|id| {
+				has_touch |= id.interface().name == "wl_touch";
+			},
+		);
+		has_touch
+	}
+
+	/// Once a window shows its first buffer the client has bound its seat
+	/// devices, without wl_touch it needs a pointer.
+	pub fn check_touch_support(&mut self, surface: &WlSurface) {
+		let Some(window) = self.window_for(surface) else {
+			return;
+		};
+		if window.user_data().get::<TouchChecked>().is_some() {
+			return;
+		}
+		let has_buffer =
+			with_renderer_surface_state(surface, |s| s.buffer().is_some())
+				.unwrap_or(false);
+		if !has_buffer {
+			return;
+		}
+		window.user_data().insert_if_missing(|| TouchChecked);
+		self.pointer_for_touch(surface);
+	}
+
+	/// A client without wl_touch needs a pointer, touch only devices don't
+	/// have one.
+	fn pointer_for_touch(&mut self, surface: &WlSurface) {
+		if self.touch_pointer || self.client_has_touch(surface) {
+			return;
+		}
+		info!("client without touch support, touches become the pointer");
+		self.touch_pointer = true;
+		if self.seat.get_pointer().is_none() {
+			self.seat.add_pointer();
+		}
+	}
+
+	/// The first finger presses the left button at its position.
+	fn pointer_touch_down(
+		&mut self,
+		slot: TouchSlot,
+		pos: Pos,
+		under: Option<(WlSurface, Pos)>,
+		time: u32,
+	) {
+		if self.touches.pointer.is_some() {
+			return;
+		}
+		if let Some((surface, _)) = &under {
+			self.pointer_for_touch(surface);
+		}
+		// a pointer which was just created isn't bound by the client yet,
+		// this touch is lost
+		let Some(pointer) = self.seat.get_pointer() else {
+			return;
+		};
+		self.touches.pointer = Some(slot);
+		pointer.motion(
+			self,
+			under,
+			&pointer::MotionEvent {
+				location: pos,
+				serial: SERIAL_COUNTER.next_serial(),
+				time,
+			},
+		);
+		self.pointer_button(ButtonState::Pressed, time);
+	}
+
+	fn pointer_touch_motion(&mut self, pos: Pos, time: u32) {
+		let Some(pointer) = self.seat.get_pointer() else {
+			return;
+		};
+		// the pressed button keeps the focus on the touched surface
+		let under = self.surface_under(pos);
+		pointer.motion(
+			self,
+			under,
+			&pointer::MotionEvent {
+				location: pos,
+				serial: SERIAL_COUNTER.next_serial(),
+				time,
+			},
+		);
+		pointer.frame(self);
+	}
+
+	fn pointer_touch_up(&mut self, time: u32) {
+		self.touches.pointer = None;
+		self.pointer_button(ButtonState::Released, time);
+	}
+
+	fn pointer_button(&mut self, state: ButtonState, time: u32) {
+		let Some(pointer) = self.seat.get_pointer() else {
+			return;
+		};
+		pointer.button(
+			self,
+			&ButtonEvent {
+				serial: SERIAL_COUNTER.next_serial(),
+				time,
+				button: BTN_LEFT,
+				state,
+			},
+		);
+		pointer.frame(self);
 	}
 
 	/// Sends the client an up for a touch it still has down on this slot.
@@ -339,6 +496,7 @@ mod tests {
 		let touches = Touches {
 			swallowed: vec![],
 			edge: vec![],
+			pointer: None,
 			forwarded: vec![
 				Forwarded {
 					slot: Some(0).into(),

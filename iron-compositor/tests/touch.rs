@@ -17,8 +17,8 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use wayland_client::protocol::{
-	wl_buffer, wl_compositor, wl_registry, wl_seat, wl_shm, wl_shm_pool,
-	wl_surface, wl_touch,
+	wl_buffer, wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm,
+	wl_shm_pool, wl_surface, wl_touch,
 };
 use wayland_client::{
 	delegate_noop, Connection, Dispatch, EventQueue, QueueHandle, WEnum,
@@ -36,7 +36,10 @@ struct Client {
 	shm: Option<wl_shm::WlShm>,
 	wm_base: Option<xdg_wm_base::XdgWmBase>,
 	seat: Option<wl_seat::WlSeat>,
+	/// binds the pointer instead of touch, like gpui
+	pointer_only: bool,
 	touch: Option<wl_touch::WlTouch>,
+	pointer: Option<wl_pointer::WlPointer>,
 	configured: bool,
 	events: Vec<String>,
 }
@@ -112,7 +115,15 @@ impl Dispatch<wl_seat::WlSeat, ()> for Client {
 			capabilities: WEnum::Value(caps),
 		} = event
 		{
-			if caps.contains(wl_seat::Capability::Touch) && c.touch.is_none() {
+			if c.pointer_only {
+				if caps.contains(wl_seat::Capability::Pointer)
+					&& c.pointer.is_none()
+				{
+					c.pointer = Some(seat.get_pointer(qh, ()));
+				}
+			} else if caps.contains(wl_seat::Capability::Touch)
+				&& c.touch.is_none()
+			{
 				c.touch = Some(seat.get_touch(qh, ()));
 			}
 		}
@@ -140,6 +151,29 @@ impl Dispatch<wl_touch::WlTouch, ()> for Client {
 	}
 }
 
+impl Dispatch<wl_pointer::WlPointer, ()> for Client {
+	fn event(
+		c: &mut Self,
+		_: &wl_pointer::WlPointer,
+		event: wl_pointer::Event,
+		_: &(),
+		_: &Connection,
+		_: &QueueHandle<Self>,
+	) {
+		let e = match event {
+			wl_pointer::Event::Enter { .. } => "enter".into(),
+			wl_pointer::Event::Motion { .. } => "motion".into(),
+			wl_pointer::Event::Button {
+				button,
+				state: WEnum::Value(state),
+				..
+			} => format!("button {button:#x} {state:?}"),
+			_ => return,
+		};
+		c.events.push(e);
+	}
+}
+
 delegate_noop!(Client: ignore wl_compositor::WlCompositor);
 delegate_noop!(Client: ignore wl_shm::WlShm);
 delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
@@ -160,9 +194,11 @@ impl Drop for Compositor {
 	}
 }
 
-fn start() -> Compositor {
-	let dir = std::env::temp_dir()
-		.join(format!("iron-compositor-test-{}", std::process::id()));
+fn start(test: &str) -> Compositor {
+	let dir = std::env::temp_dir().join(format!(
+		"iron-compositor-test-{}-{test}",
+		std::process::id()
+	));
 	std::fs::create_dir_all(&dir).unwrap();
 	let child = Command::new(env!("CARGO_BIN_EXE_iron-compositor"))
 		.args(["--headless", "--headless-size", &format!("{W}x{H}")])
@@ -192,13 +228,22 @@ fn debug(dir: &Path, cmd: &str) -> String {
 
 /// A fullscreen window with a white buffer and touch.
 fn client(dir: &Path) -> (Client, EventQueue<Client>) {
+	let (c, queue) = client_with(dir, false);
+	assert!(c.touch.is_some(), "no touch capability");
+	(c, queue)
+}
+
+fn client_with(dir: &Path, pointer_only: bool) -> (Client, EventQueue<Client>) {
 	let stream = UnixStream::connect(dir.join("wayland-test")).unwrap();
 	let conn = Connection::from_socket(stream).unwrap();
 	let mut queue = conn.new_event_queue();
 	let qh = queue.handle();
 	conn.display().get_registry(&qh, ());
 
-	let mut c = Client::default();
+	let mut c = Client {
+		pointer_only,
+		..Default::default()
+	};
 	queue.roundtrip(&mut c).unwrap();
 
 	let surface = c.compositor.as_ref().unwrap().create_surface(&qh, ());
@@ -233,7 +278,6 @@ fn client(dir: &Path) -> (Client, EventQueue<Client>) {
 	surface.commit();
 	queue.roundtrip(&mut c).unwrap();
 	queue.roundtrip(&mut c).unwrap();
-	assert!(c.touch.is_some(), "no touch capability");
 
 	(c, queue)
 }
@@ -260,7 +304,7 @@ fn touch_events() {
 		return;
 	}
 
-	let comp = start();
+	let comp = start("touch_events");
 	let dir = comp.dir.clone();
 	let (mut c, mut queue) = client(&dir);
 
@@ -380,5 +424,46 @@ fn touch_events() {
 	assert_eq!(
 		ev,
 		["down 4", "frame", "motion 4", "frame", "up 4", "frame"]
+	);
+}
+
+#[test]
+fn touch_as_pointer() {
+	if !Path::new("/dev/dri/renderD128").exists() {
+		eprintln!("no render node, skipping");
+		return;
+	}
+	let comp = start("touch_as_pointer");
+	let dir = comp.dir.clone();
+
+	// a client without wl_touch gets a pointer even without a mouse
+	let (mut c, mut queue) = client_with(&dir, true);
+	assert!(c.pointer.is_some(), "no pointer capability");
+
+	// the first finger is the left button, a second one is ignored
+	let ev = touch(
+		&dir,
+		&mut c,
+		&mut queue,
+		&[
+			"inject down 0 0.5 0.5",
+			"inject frame",
+			"inject down 1 0.2 0.2",
+			"inject frame",
+			"inject motion 0 0.6 0.5",
+			"inject frame",
+			"inject up 1",
+			"inject up 0",
+			"inject frame",
+		],
+	);
+	assert_eq!(
+		ev,
+		[
+			"enter",
+			"button 0x110 Pressed",
+			"motion",
+			"button 0x110 Released"
+		]
 	);
 }

@@ -133,6 +133,9 @@ pub struct State {
 	/// physical pointer devices (mice), without them we hide the pointer
 	/// capability so chromium behaves like on a touch device
 	pub pointer_devices: usize,
+	/// a client without wl_touch gets touches as the pointer, so the seat
+	/// keeps it without a mouse
+	pub touch_pointer: bool,
 
 	/// if the display is on
 	pub awake: bool,
@@ -215,6 +218,7 @@ impl State {
 			pointer_devices: 0,
 			awake: true,
 			touches: Touches::default(),
+			touch_pointer: false,
 			swallowed_buttons: vec![],
 			cursor: Cursor::new(),
 			debug: Debug::new(),
