@@ -147,6 +147,11 @@ impl Disks {
 			if name.starts_with("loop") || name.starts_with("ram") {
 				continue;
 			}
+			// the boot areas of an eMMC (mmcblk0boot0) are small read only
+			// block devices which can't be installed on
+			if name.starts_with("mmcblk") && name.contains("boot") {
+				continue;
+			}
 
 			let name = name.to_string();
 
