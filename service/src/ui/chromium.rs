@@ -1,6 +1,7 @@
 use crate::{context, Bootloader};
 
 use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::{env, fmt, io};
 
 use tokio::fs::File;
@@ -26,6 +27,10 @@ macro_rules! write_arg {
 			write!($s, " ").unwrap();
 		}
 	)
+}
+
+pub fn is_installed() -> bool {
+	Path::new(CHROME_PACKAGE).join("package.fdb").is_file()
 }
 
 // the url needs https or http
