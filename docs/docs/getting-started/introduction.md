@@ -40,6 +40,11 @@ Boards are pre configured buildroot configurations. At the moment four boards ex
 - pi4
 - pi4-headless
 
+`intel` runs on x86_64 machines with UEFI, including the Microsoft Surface Go 2
+(eMMC or NVMe, touchscreen, Intel AX200 Wi-Fi). On the Surface, disable Secure
+Boot in its UEFI settings (hold volume up while pressing power) and boot the
+installer stick by holding volume down while pressing power.
+
 #### Products
 
 Products are always project dependent and not included in this repository.
