@@ -20,11 +20,13 @@ pub async fn start(
 	client: Bootloader,
 	mut receiver: ApiReceiver,
 ) -> io::Result<JoinHandle<()>> {
-	if context::is_headless() {
+	// products with a native on_run app (e.g. gpui) don't ship chromium,
+	// without it there is nothing to show the ui
+	if context::is_headless() || !chromium::is_installed() {
 		// if we are in headless mode don't start the ui
 		// just spawn a mockup task
 		return Ok(tokio::spawn(async move {
-			eprintln!("running headless, ui will not get started");
+			eprintln!("headless or no chromium, ui will not get started");
 			// wait until the ui sender closes
 			// then close also the ui task
 			while !receiver.on_maybe_closed().await {}
