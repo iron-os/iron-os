@@ -757,6 +757,10 @@ fn configure_disk(disk: &mut Disk) -> Result<(), InstallError> {
 	// update version info
 	update_version_info()?;
 
+	// unmounting writes grub.cfg and version.fdb to the disk, without it a
+	// power cut after the install leaves a disk which boots the old root
+	umount(&boot_path)?;
+
 	Ok(())
 }
 
