@@ -16,3 +16,4 @@
 /etc/network/if-post-down.d		d	755	0	0	-	-	-	-	-
 /data					d	644 	user 	user - - - - -
 /boot					d	700		0		0 -	-	-	-	-
+/usr/lib/systemd/system-sleep/type-cover-touchpad	f	755	0	0	-	-	-	-	-

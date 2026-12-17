@@ -1,0 +1,30 @@
+#!/bin/sh
+# The touchpad of the Surface type cover (045E:09B5) often stops the
+# system from sleeping for 10 s: hid-multitouch sends it a few settings at
+# suspend and one of them isn't answered until usbhid gives up (suspend
+# error -5), meanwhile the keyboard light stays on. Without its driver
+# nothing is sent, so the touchpad leaves its driver before sleep and gets
+# it back after. touch /run/keep-type-cover-touchpad to keep it (tests).
+DRV=/sys/bus/hid/drivers/hid-multitouch
+LIST=/run/type-cover-touchpad
+[ -e /run/keep-type-cover-touchpad ] && exit 0
+
+case "$1" in
+pre)
+	: > $LIST
+	for d in $DRV/0003:045E:09B5.*; do
+		[ -e "$d" ] || continue
+		id=$(basename "$d")
+		echo "$id" > $DRV/unbind && echo "$id" >> $LIST
+	done
+	;;
+post)
+	[ -f $LIST ] || exit 0
+	while read -r id; do
+		# the cover may have been detached during sleep
+		[ -e /sys/bus/hid/devices/$id ] && echo "$id" > $DRV/bind
+	done < $LIST
+	rm -f $LIST
+	;;
+esac
+exit 0

@@ -36,6 +36,7 @@ fn post_build(host_dir, target_dir, binaries_dir) {
 	fs::copy("./rootfs/weston", target_dir + "/etc/");
 	fs::copy("./rootfs/NetworkManager.conf", target_dir + "/etc/NetworkManager/");
 	fs::copy("./rootfs/modprobe.d", target_dir + "/etc/");
+	fs::copy("./rootfs/system-sleep", target_dir + "/usr/lib/systemd/");
 
 
 	// create empty data folder (needed for fresh build since else
