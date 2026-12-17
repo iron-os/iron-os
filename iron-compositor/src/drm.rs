@@ -630,9 +630,10 @@ fn is_software(renderer: &mut GlesRenderer) -> bool {
 		.any(|s| name.contains(s))
 }
 
-/// Adds the devices udev_assign_seat queued: the libinput fd only becomes
-/// readable with the first input, so the touchscreen was only added at the
-/// first touch. Without a dispatch only device events are queued.
+/// Adds the devices udev_assign_seat or a resume queued: the libinput fd
+/// only becomes readable with the next input, so the touchscreen was only
+/// added at the first touch. Without a dispatch only device events are
+/// queued.
 fn add_pending_devices(state: &mut State) {
 	let Some(b) = backend(state) else {
 		return;
@@ -703,6 +704,10 @@ fn session_event(state: &mut State, event: SessionEvent) {
 					warn!("reset state {e}");
 				}
 			}
+			// resume queued the devices again, as at the start nothing makes
+			// the libinput fd readable until the next input: without this
+			// keyboard, touch and touchpad stayed gone after sleep
+			add_pending_devices(state);
 			// a display may have been plugged in or out while paused
 			scan_connectors(state);
 			if !state.awake {
