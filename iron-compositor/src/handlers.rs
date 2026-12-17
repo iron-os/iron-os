@@ -4,7 +4,9 @@ use crate::debug::{self};
 use crate::state::{root_surface, State};
 
 use serde_json::json;
-use smithay::backend::renderer::utils::on_commit_buffer_handler;
+use smithay::backend::renderer::utils::{
+	on_commit_buffer_handler, with_renderer_surface_state,
+};
 use smithay::backend::renderer::ImportDma;
 use smithay::desktop::{
 	find_popup_root_surface, get_popup_toplevel_coords, PopupKind, Window,
@@ -84,6 +86,7 @@ impl CompositorHandler for State {
 		}
 
 		self.check_touch_support(surface);
+		self.focus_when_shown(surface);
 		self.layer_commit(surface);
 
 		// and the one of popups
@@ -143,7 +146,7 @@ impl XdgShellHandler for State {
 		// below the bars, a window fills what they leave free
 		let loc = self.work_area().map(|a| a.loc).unwrap_or_default();
 		self.space.map_element(window, loc, true);
-		self.focus_top();
+		// the keyboard follows with the first buffer, see focus_when_shown
 	}
 
 	fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
@@ -302,3 +305,30 @@ delegate_seat!(State);
 delegate_data_device!(State);
 delegate_output!(State);
 delegate_viewporter!(State);
+
+/// Marks a window which showed its first buffer.
+struct Shown;
+
+impl State {
+	/// A new window gets the keyboard once it shows its first buffer. A
+	/// launcher can wait for that before it closes its own window, without
+	/// the screen going empty while the app starts.
+	fn focus_when_shown(&mut self, surface: &WlSurface) {
+		let Some(window) = self.window_for(surface) else {
+			return;
+		};
+		if window.user_data().get::<Shown>().is_some() {
+			return;
+		}
+		let has_buffer =
+			with_renderer_surface_state(surface, |s| s.buffer().is_some())
+				.unwrap_or(false);
+		if !has_buffer {
+			return;
+		}
+		window.user_data().insert_if_missing(|| Shown);
+		if self.space.elements().last() == Some(&window) {
+			self.focus_top();
+		}
+	}
+}
