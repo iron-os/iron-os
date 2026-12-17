@@ -37,7 +37,9 @@ use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::drm::control::{connector, crtc, Device as _};
 use smithay::reexports::input::event::{DeviceEvent, EventTrait};
-use smithay::reexports::input::{Event as InputEventRaw, Libinput};
+use smithay::reexports::input::{
+	Device as LibinputDevice, Event as InputEventRaw, Libinput,
+};
 use smithay::reexports::rustix::fs::OFlags;
 use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay::utils::DeviceFd;
@@ -153,7 +155,12 @@ pub fn init(
 	loop_handle
 		.insert_source(
 			LibinputInputBackend::new(libinput.clone()),
-			|event, _, state| state.process_input_event(event),
+			|event, _, state| {
+				if let InputEvent::DeviceAdded { device } = &event {
+					configure_device(device.clone());
+				}
+				state.process_input_event(event)
+			},
 		)
 		.map_err(|e| format!("libinput source {e}"))?;
 
@@ -642,6 +649,7 @@ fn add_pending_devices(state: &mut State) {
 	for event in &mut libinput {
 		match event {
 			InputEventRaw::Device(DeviceEvent::Added(e)) => {
+				configure_device(e.device());
 				state.process_input_event(
 					InputEvent::<LibinputInputBackend>::DeviceAdded {
 						device: e.device(),
@@ -657,6 +665,23 @@ fn add_pending_devices(state: &mut State) {
 			}
 			_ => {}
 		}
+	}
+}
+
+/// Touchpads scroll like the touchscreen and like Windows on a precision
+/// touchpad: the content follows the fingers (libinput's default is the
+/// other way), and a tap clicks.
+fn configure_device(mut device: LibinputDevice) {
+	if device.config_tap_finger_count() == 0 {
+		return;
+	}
+	if device.config_scroll_has_natural_scroll()
+		&& device.config_scroll_set_natural_scroll_enabled(true).is_err()
+	{
+		warn!("could not turn on natural scrolling of {}", device.name());
+	}
+	if device.config_tap_set_enabled(true).is_err() {
+		warn!("could not turn on tap to click of {}", device.name());
 	}
 }
 
