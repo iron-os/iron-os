@@ -1,0 +1,9 @@
+# The Surface Go 2 re-adds its lid switch after sleep and libinput read it
+# as closed: as a "reliable" switch that kept the type cover's touchpad
+# off until a restart. write_open ignores the initial state and, should
+# the touchpad be off because of the lid, a key press opens it again
+# (libinput does the same for the Surface 3).
+[Microsoft Surface Go 2 Lid Switch]
+MatchName=*Lid Switch*
+MatchDMIModalias=dmi:*:svnMicrosoftCorporation:pnSurfaceGo2:*
+AttrLidSwitchReliability=write_open
