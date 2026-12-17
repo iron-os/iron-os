@@ -30,7 +30,7 @@ pub struct KioskState {
 
 impl KioskState {
 	pub fn new(dh: &DisplayHandle) -> Self {
-		dh.create_global::<State, WestonKioskShell, ()>(1, ());
+		dh.create_global::<State, WestonKioskShell, ()>(2, ());
 
 		Self {
 			resources: vec![],
@@ -95,6 +95,10 @@ impl Dispatch<WestonKioskShell, ()> for State {
 			weston_kiosk_shell::Request::MouseClick { x, y } => {
 				state.debug.event("kiosk_click", json!({ "x": x, "y": y }));
 				mouse_click(state, x, y);
+			}
+			weston_kiosk_shell::Request::Raise { pid } => {
+				state.debug.event("kiosk_raise", json!({ "pid": pid }));
+				raise(state, pid);
 			}
 		}
 	}
@@ -177,4 +181,29 @@ fn execute_click(state: &mut State, x: f64, y: f64) {
 		);
 	}
 	pointer.frame(state);
+}
+
+/// Puts the windows of the process on top, in their order.
+fn raise(state: &mut State, pid: u32) {
+	let dh = state.display_handle.clone();
+	let windows: Vec<_> = state
+		.space
+		.elements()
+		.filter(|w| {
+			w.toplevel()
+				.and_then(|t| t.wl_surface().client())
+				.and_then(|c| c.get_credentials(&dh).ok())
+				.is_some_and(|c| c.pid as u32 == pid)
+		})
+		.cloned()
+		.collect();
+	if windows.is_empty() {
+		debug!("no window of pid {pid} to raise");
+		return;
+	}
+	for window in &windows {
+		state.space.raise_element(window, true);
+	}
+	state.focus_top();
+	state.schedule_render();
 }

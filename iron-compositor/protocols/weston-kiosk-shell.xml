@@ -1,5 +1,5 @@
 <protocol name="weston_kiosk">
-  <interface name="weston_kiosk_shell" version="1">
+  <interface name="weston_kiosk_shell" version="2">
 
     <description summary="turn display on and off">
       Traditional user interfaces can rely on this interface to define the
@@ -28,6 +28,15 @@
     <request name="mouse_click">
       <arg name="x" type="fixed" summary="normalized x coordinate (0.0-1.0)" />
       <arg name="y" type="fixed" summary="normalized y coordinate (0.0-1.0)" />
+    </request>
+
+    <request name="raise" since="2">
+      <description summary="raise the windows of a process">
+        Puts the windows of the client with this process id on top and gives
+        the top one the keyboard, e.g. for a launcher showing an app which
+        still runs.
+      </description>
+      <arg name="pid" type="uint" />
     </request>
 
   </interface>
