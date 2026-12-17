@@ -240,6 +240,19 @@ fn command(state: &mut State, stream: &mut UnixStream, cmd: &str) {
 			state.set_awake(awake);
 			reply(stream, json!({ "display": state.awake }));
 		}
+		// `transform 0-7`, like the kiosk shell's set_transform
+		#[cfg(feature = "test-input")]
+		Some("transform") => {
+			use smithay::utils::Transform;
+			let transform = match parts.next() {
+				Some("1") => Transform::_90,
+				Some("2") => Transform::_180,
+				Some("3") => Transform::_270,
+				_ => Transform::Normal,
+			};
+			state.set_transform(transform);
+			reply(stream, json!({ "transform": format!("{transform:?}") }));
+		}
 		#[cfg(feature = "test-input")]
 		Some("inject") => {
 			let res = inject(state, parts);

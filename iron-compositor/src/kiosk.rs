@@ -16,7 +16,7 @@ use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::{
 	Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
 };
-use smithay::utils::{Logical, Point, SERIAL_COUNTER};
+use smithay::utils::{Logical, Point, Transform, SERIAL_COUNTER};
 use tracing::{debug, info, warn};
 
 const BTN_LEFT: u32 = 0x110;
@@ -30,7 +30,7 @@ pub struct KioskState {
 
 impl KioskState {
 	pub fn new(dh: &DisplayHandle) -> Self {
-		dh.create_global::<State, WestonKioskShell, ()>(2, ());
+		dh.create_global::<State, WestonKioskShell, ()>(3, ());
 
 		Self {
 			resources: vec![],
@@ -99,6 +99,23 @@ impl Dispatch<WestonKioskShell, ()> for State {
 			weston_kiosk_shell::Request::Raise { pid } => {
 				state.debug.event("kiosk_raise", json!({ "pid": pid }));
 				raise(state, pid);
+			}
+			weston_kiosk_shell::Request::SetTransform { transform } => {
+				state.debug.event(
+					"kiosk_transform",
+					json!({ "transform": transform }),
+				);
+				let transform = match transform {
+					1 => Transform::_90,
+					2 => Transform::_180,
+					3 => Transform::_270,
+					4 => Transform::Flipped,
+					5 => Transform::Flipped90,
+					6 => Transform::Flipped180,
+					7 => Transform::Flipped270,
+					_ => Transform::Normal,
+				};
+				state.set_transform(transform);
 			}
 		}
 	}

@@ -1,5 +1,5 @@
 <protocol name="weston_kiosk">
-  <interface name="weston_kiosk_shell" version="2">
+  <interface name="weston_kiosk_shell" version="3">
 
     <description summary="turn display on and off">
       Traditional user interfaces can rely on this interface to define the
@@ -37,6 +37,16 @@
         still runs.
       </description>
       <arg name="pid" type="uint" />
+    </request>
+
+    <request name="set_transform" since="3">
+      <description summary="rotate the screen">
+        Turns what is shown, like the transform of wl_output (0 normal, 1
+        90°, 2 180°, 3 270° counter-clockwise, 4 to 7 the same flipped).
+        Windows and bars get the new size, touches are turned along. For a
+        launcher which follows the device's accelerometer.
+      </description>
+      <arg name="transform" type="uint" />
     </request>
 
   </interface>

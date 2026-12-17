@@ -11,7 +11,7 @@ use smithay::input::keyboard::FilterResult;
 use smithay::input::pointer::{
 	AxisFrame, ButtonEvent, MotionEvent, RelativeMotionEvent,
 };
-use smithay::utils::{Logical, Point, Size, SERIAL_COUNTER};
+use smithay::utils::{Logical, Point, Size, Transform, SERIAL_COUNTER};
 use tracing::info;
 
 /// scale of touchpad scrolling, it was too fast with libinput's values
@@ -222,7 +222,17 @@ impl State {
 		transformed: impl FnOnce(Size<i32, Logical>) -> Point<f64, Logical>,
 	) -> Option<Point<f64, Logical>> {
 		let geo = self.output_size()?;
-		Some(transformed(geo.size) + geo.loc.to_f64())
+		let transform = self
+			.output
+			.as_ref()
+			.map(|o| o.current_transform())
+			.unwrap_or(Transform::Normal);
+		// the touchscreen doesn't turn with the picture: the position is on
+		// the panel, which has the turned back size
+		let panel = transform.transform_size(geo.size);
+		let pos = transformed(panel);
+		let pos = transform.invert().transform_point_in(pos, &panel.to_f64());
+		Some(pos + geo.loc.to_f64())
 	}
 
 	fn clamp(&self, pos: Point<f64, Logical>) -> Point<f64, Logical> {

@@ -159,8 +159,9 @@ pub fn render_to_memory(
 	let mut texture: GlesTexture = renderer
 		.create_buffer(Fourcc::Xrgb8888, buffer_size)
 		.map_err(|e| format!("create buffer {e}"))?;
+	// turned like the output, a screenshot shows what the panel shows
 	let mut damage_tracker =
-		OutputDamageTracker::new(size, 1.0, Transform::Normal);
+		OutputDamageTracker::new(size, 1.0, output.current_transform());
 	draw_offscreen(renderer, &mut texture, &mut damage_tracker, 0, &elements)?;
 
 	let framebuffer = renderer

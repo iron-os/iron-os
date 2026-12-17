@@ -263,6 +263,22 @@ impl State {
 		self.arrange();
 	}
 
+	/// Turns the output: windows and bars get its new size.
+	pub fn set_transform(&mut self, transform: Transform) {
+		let Some(output) = self.output.clone() else {
+			return;
+		};
+		if output.current_transform() == transform {
+			return;
+		}
+		info!("transform {transform:?}");
+		output.change_current_state(None, Some(transform), None, None);
+		// the space takes the turned size
+		self.space.map_output(&output, (0, 0));
+		self.arrange();
+		self.refresh_pointer_focus();
+	}
+
 	pub fn configure_fullscreen(&self, window: &Window) {
 		let Some(toplevel) = window.toplevel() else {
 			return;

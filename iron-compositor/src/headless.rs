@@ -17,7 +17,7 @@ use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
 use smithay::backend::renderer::Offscreen;
 use smithay::output::{Mode, PhysicalProperties, Subpixel};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
-use smithay::utils::{DeviceFd, Transform};
+use smithay::utils::DeviceFd;
 use tracing::{info, warn};
 
 const RENDER_NODE: &str = "/dev/dri/renderD128";
@@ -120,11 +120,8 @@ fn render(state: &mut State) {
 		let size = (backend.size.0, backend.size.1).into();
 		match renderer.create_buffer(Fourcc::Xrgb8888, size) {
 			Ok(t) => {
-				let damage_tracker = OutputDamageTracker::new(
-					backend.size,
-					1.0,
-					Transform::Normal,
-				);
+				// follows the output's transform (kiosk set_transform)
+				let damage_tracker = OutputDamageTracker::from_output(&output);
 				backend.target = Some((t, damage_tracker));
 			}
 			Err(e) => {
