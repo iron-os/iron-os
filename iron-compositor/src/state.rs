@@ -30,10 +30,12 @@ use smithay::wayland::compositor::{get_parent, CompositorState};
 use smithay::wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState};
 use smithay::wayland::output::OutputManagerState;
 use smithay::wayland::selection::data_device::DataDeviceState;
+use smithay::wayland::shell::wlr_layer::{Layer, WlrLayerShellState};
 use smithay::wayland::shell::xdg::XdgShellState;
 use smithay::wayland::shm::ShmState;
 use smithay::wayland::socket::ListeningSocketSource;
 use smithay::wayland::viewporter::ViewporterState;
+use smithay::wayland::xdg_activation::XdgActivationState;
 use tracing::{info, warn};
 
 pub enum Backend {
@@ -123,6 +125,8 @@ pub struct State {
 
 	pub compositor_state: CompositorState,
 	pub xdg_shell_state: XdgShellState,
+	pub layer_shell_state: WlrLayerShellState,
+	pub activation_state: XdgActivationState,
 	pub shm_state: ShmState,
 	pub seat_state: SeatState<State>,
 	pub data_device_state: DataDeviceState,
@@ -160,6 +164,8 @@ impl State {
 
 		let compositor_state = CompositorState::new::<Self>(&dh);
 		let xdg_shell_state = XdgShellState::new::<Self>(&dh);
+		let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
+		let activation_state = XdgActivationState::new::<Self>(&dh);
 		let shm_formats: Vec<_> = backend.renderer().shm_formats().collect();
 		let shm_state = ShmState::new::<Self>(&dh, shm_formats);
 		// these only create globals, their state is not needed
@@ -209,6 +215,8 @@ impl State {
 			output: None,
 			compositor_state,
 			xdg_shell_state,
+			layer_shell_state,
+			activation_state,
 			shm_state,
 			seat_state,
 			data_device_state,
@@ -252,17 +260,15 @@ impl State {
 		);
 		self.output = output;
 
-		let windows: Vec<_> = self.space.elements().cloned().collect();
-		for window in windows {
-			self.configure_fullscreen(&window);
-		}
+		self.arrange();
 	}
 
 	pub fn configure_fullscreen(&self, window: &Window) {
 		let Some(toplevel) = window.toplevel() else {
 			return;
 		};
-		let size = self.output_size().map(|g| g.size);
+		// the output without the exclusive zones of bars
+		let size = self.work_area().map(|g| g.size);
 
 		toplevel.with_pending_state(|state| {
 			state.states.set(xdg_toplevel::State::Fullscreen);
@@ -286,6 +292,11 @@ impl State {
 		&self,
 		pos: Point<f64, Logical>,
 	) -> Option<(WlSurface, Point<f64, Logical>)> {
+		if let Some(under) =
+			self.layer_surface_under(pos, &[Layer::Overlay, Layer::Top])
+		{
+			return Some(under);
+		}
 		self.space
 			.element_under(pos)
 			.and_then(|(window, location)| {
@@ -295,6 +306,12 @@ impl State {
 						WindowSurfaceType::ALL,
 					)
 					.map(|(s, p)| (s, (p + location).to_f64()))
+			})
+			.or_else(|| {
+				self.layer_surface_under(
+					pos,
+					&[Layer::Bottom, Layer::Background],
+				)
 			})
 	}
 
@@ -383,6 +400,7 @@ impl State {
 				Some(output.clone())
 			});
 		}
+		self.send_layer_frames(output);
 		self.cursor.send_frames(output, time);
 	}
 }

@@ -84,6 +84,7 @@ impl CompositorHandler for State {
 		}
 
 		self.check_touch_support(surface);
+		self.layer_commit(surface);
 
 		// and the one of popups
 		self.popups.commit(surface);
@@ -139,7 +140,9 @@ impl XdgShellHandler for State {
 		let window = Window::new_wayland_window(surface);
 		self.configure_fullscreen(&window);
 		// the newest window is always on top
-		self.space.map_element(window, (0, 0), true);
+		// below the bars, a window fills what they leave free
+		let loc = self.work_area().map(|a| a.loc).unwrap_or_default();
+		self.space.map_element(window, loc, true);
 		self.focus_top();
 	}
 

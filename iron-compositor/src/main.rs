@@ -5,6 +5,7 @@
 //! weston capture protocol so it can be used as a drop-in replacement for our
 //! weston fork.
 
+mod activation;
 mod backlight;
 mod capture;
 mod cursor;
@@ -14,6 +15,7 @@ mod handlers;
 mod headless;
 mod input;
 mod kiosk;
+mod layers;
 mod protocols;
 mod render;
 mod state;
