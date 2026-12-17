@@ -116,6 +116,17 @@ fn fakeroot(host_dir, target_dir, binaries_dir) {
 	ln.dir(target_dir + "/etc/systemd/system/multi-user.target.wants/");
 	ln.execute();
 
+	// wireplumber starts with pipewire (its unit is WantedBy pipewire,
+	// presets don't enable it)
+	let wp_wants = target_dir + "/etc/systemd/system/pipewire.service.wants";
+	fs::create_dir(wp_wants);
+	let ln = cmd([
+		"ln", "-sf",
+		"/usr/lib/systemd/system/wireplumber.service", "wireplumber.service"
+	]);
+	ln.dir(wp_wants);
+	ln.execute();
+
 	// copy data folder (from common-headless)
 	fs::delete(binaries_dir + "/data");
 	fs::copy("./data", binaries_dir + "/");
