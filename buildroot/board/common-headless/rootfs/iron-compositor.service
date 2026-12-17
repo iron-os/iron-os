@@ -17,6 +17,8 @@ RestartSec=2
 RestartSteps=5
 RestartMaxDelaySec=60
 User=user
+# the keyboard layout until there is a setting for it
+Environment=XKB_DEFAULT_LAYOUT=ch
 # Log this user with utmp, letting it show up with commands 'w' and
 # 'who'. This is needed since we replace (a)getty.
 UtmpIdentifier=tty1
