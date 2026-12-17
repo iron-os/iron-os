@@ -676,7 +676,9 @@ fn configure_device(mut device: LibinputDevice) {
 		return;
 	}
 	if device.config_scroll_has_natural_scroll()
-		&& device.config_scroll_set_natural_scroll_enabled(true).is_err()
+		&& device
+			.config_scroll_set_natural_scroll_enabled(true)
+			.is_err()
 	{
 		warn!("could not turn on natural scrolling of {}", device.name());
 	}

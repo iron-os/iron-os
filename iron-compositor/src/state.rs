@@ -327,6 +327,28 @@ impl State {
 		if let Some(keyboard) = self.seat.get_keyboard() {
 			keyboard.set_focus(self, surface, SERIAL_COUNTER.next_serial());
 		}
+		self.refresh_pointer_focus();
+	}
+
+	/// The windows changed under a pointer which didn't move: it enters the
+	/// window now under it. Otherwise a new window got no scrolling (a
+	/// touchpad scroll doesn't move the pointer) until the first click.
+	pub fn refresh_pointer_focus(&mut self) {
+		let Some(pointer) = self.seat.get_pointer() else {
+			return;
+		};
+		let location = pointer.current_location();
+		let under = self.surface_under(location);
+		pointer.motion(
+			self,
+			under,
+			&smithay::input::pointer::MotionEvent {
+				location,
+				serial: SERIAL_COUNTER.next_serial(),
+				time: self.start_time.elapsed().as_millis() as u32,
+			},
+		);
+		pointer.frame(self);
 	}
 
 	/// The mouse was used: shows the cursor and draws it at its new

@@ -14,6 +14,9 @@ use smithay::input::pointer::{
 use smithay::utils::{Logical, Point, Size, SERIAL_COUNTER};
 use tracing::info;
 
+/// scale of touchpad scrolling, it was too fast with libinput's values
+const TOUCHPAD_SCROLL: f64 = 0.6;
+
 impl State {
 	pub fn process_input_event<I: InputBackend>(
 		&mut self,
@@ -172,9 +175,13 @@ impl State {
 					AxisFrame::new(event.time_msec()).source(event.source());
 				for axis in [Axis::Horizontal, Axis::Vertical] {
 					let v120 = event.amount_v120(axis);
-					let amount = event
+					let mut amount = event
 						.amount(axis)
 						.unwrap_or_else(|| v120.unwrap_or(0.0) * 15.0 / 120.);
+					// touchpads scrolled too fast in the apps
+					if event.source() == AxisSource::Finger {
+						amount *= TOUCHPAD_SCROLL;
+					}
 					if amount != 0.0 {
 						frame = frame.value(axis, amount);
 						if let Some(v120) = v120 {
