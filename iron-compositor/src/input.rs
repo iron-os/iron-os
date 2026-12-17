@@ -15,7 +15,7 @@ use smithay::utils::{Logical, Point, Size, SERIAL_COUNTER};
 use tracing::info;
 
 /// scale of touchpad scrolling, it was too fast with libinput's values
-const TOUCHPAD_SCROLL: f64 = 0.6;
+const TOUCHPAD_SCROLL: f64 = 0.4;
 
 impl State {
 	pub fn process_input_event<I: InputBackend>(
