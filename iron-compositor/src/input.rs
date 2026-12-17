@@ -231,7 +231,9 @@ impl State {
 		// the panel, which has the turned back size
 		let panel = transform.transform_size(geo.size);
 		let pos = transformed(panel);
-		let pos = transform.invert().transform_point_in(pos, &panel.to_f64());
+		// checked on the Surface: the transform itself, its inverse
+		// mirrored the touches
+		let pos = transform.transform_point_in(pos, &panel.to_f64());
 		Some(pos + geo.loc.to_f64())
 	}
 
