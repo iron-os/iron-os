@@ -27,7 +27,6 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Display, DisplayHandle};
 use smithay::utils::{Logical, Point, Rectangle, Transform, SERIAL_COUNTER};
 use smithay::wayland::compositor::{get_parent, CompositorState};
-use smithay::wayland::cursor_shape::CursorShapeManagerState;
 use smithay::wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState};
 use smithay::wayland::output::OutputManagerState;
 use smithay::wayland::selection::data_device::DataDeviceState;
@@ -167,9 +166,6 @@ impl State {
 		let xdg_shell_state = XdgShellState::new::<Self>(&dh);
 		let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
 		let activation_state = XdgActivationState::new::<Self>(&dh);
-		// apps name a cursor shape and the arrow is drawn for them, they
-		// need no cursor theme (Iron OS has none); the global stays
-		CursorShapeManagerState::new::<Self>(&dh);
 		let shm_formats: Vec<_> = backend.renderer().shm_formats().collect();
 		let shm_state = ShmState::new::<Self>(&dh, shm_formats);
 		// these only create globals, their state is not needed
