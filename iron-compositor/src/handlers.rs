@@ -39,9 +39,9 @@ use smithay::wayland::shell::xdg::{
 };
 use smithay::wayland::shm::{ShmHandler, ShmState};
 use smithay::{
-	delegate_compositor, delegate_data_device, delegate_dmabuf,
-	delegate_output, delegate_seat, delegate_shm, delegate_viewporter,
-	delegate_xdg_shell,
+	delegate_compositor, delegate_cursor_shape, delegate_data_device,
+	delegate_dmabuf, delegate_output, delegate_seat, delegate_shm,
+	delegate_viewporter, delegate_xdg_shell,
 };
 use tracing::info;
 
@@ -305,6 +305,10 @@ delegate_seat!(State);
 delegate_data_device!(State);
 delegate_output!(State);
 delegate_viewporter!(State);
+
+// the cursor shape protocol needs it, there are no tablets
+impl smithay::wayland::tablet_manager::TabletSeatHandler for State {}
+delegate_cursor_shape!(State);
 
 /// Marks a window which showed its first buffer.
 struct Shown;
