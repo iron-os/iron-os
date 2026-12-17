@@ -82,6 +82,13 @@ fn post_build(host_dir, target_dir, binaries_dir) {
 			"ReserveVT=0"
 		]);
 	}
+	// a short press on the power button sleeps, holding it shuts down
+	if fs::contains(logind, "HandlePowerKey=suspend") == false {
+		fs::append(logind, [
+			"HandlePowerKey=suspend",
+			"HandlePowerKeyLongPress=poweroff"
+		]);
+	}
 
 	// patch journald
 	let journald = target_dir + "/etc/systemd/journald.conf";
