@@ -5,7 +5,7 @@ use crate::handlers::ClientState;
 use crate::kiosk::KioskState;
 use crate::touch::Touches;
 use crate::touch_stats::TouchStats;
-use crate::{drm, headless};
+use crate::{drm, headless, text_input};
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -172,6 +172,7 @@ impl State {
 		OutputManagerState::new_with_xdg_output::<Self>(&dh);
 		ViewporterState::new::<Self>(&dh);
 		capture::init(&dh);
+		text_input::init(&dh);
 		let mut seat_state = SeatState::new();
 		let data_device_state = DataDeviceState::new::<Self>(&dh);
 		let kiosk = KioskState::new(&dh);

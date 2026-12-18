@@ -20,6 +20,7 @@ mod protocols;
 mod render;
 mod state;
 mod stats;
+mod text_input;
 mod touch;
 mod touch_stats;
 
