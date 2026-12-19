@@ -198,6 +198,9 @@ pub fn scan(on: bool) -> Result<(), Error> {
 	}
 	let conn = connect()?;
 	let adapter = adapter_path(&conn)?;
+	// BlueZ starts not pairable (bondable): a headset found now must be
+	// able to pair
+	proxy(&conn, adapter.clone(), TIMEOUT).set(ADAPTER, "Pairable", true)?;
 	proxy(&conn, adapter.clone(), TIMEOUT).method_call::<(), _, _, _>(
 		ADAPTER,
 		"StartDiscovery",
@@ -224,6 +227,7 @@ pub fn pair(address: &str) -> Result<(), Error> {
 	let path = device_path(&adapter, address)?;
 	// pairing works better without a scan running
 	stop_scan();
+	proxy(&conn, adapter.clone(), TIMEOUT).set(ADAPTER, "Pairable", true)?;
 	let device = proxy(&conn, path.clone(), PAIR_TIMEOUT);
 	let paired: bool = device.get(DEVICE, "Paired").unwrap_or(false);
 	if !paired {
