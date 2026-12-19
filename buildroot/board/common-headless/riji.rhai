@@ -5,6 +5,16 @@ fn post_build(host_dir, target_dir, binaries_dir) {
 	let channel = fs::read(binaries_dir + "/channel.txt").trim();
 	print("post_build channel: " + channel);
 
+	// the Intel Bluetooth firmware of linux-firmware covers every chip
+	// (36 MB), only ibt-20 (AX200/AX201, the Surface Go 2) is kept: the
+	// package server takes images up to 200 MB
+	let ibt = cmd([
+		"sh", "-c",
+		"find \"$0\"/lib/firmware/intel -maxdepth 1 -name 'ibt-*' ! -name 'ibt-20-*' -delete 2>/dev/null; true",
+		target_dir
+	]);
+	ibt.execute();
+
 	// copy pam.d
 	fs::copy("./rootfs/pam.d", target_dir + "/etc/");
 
