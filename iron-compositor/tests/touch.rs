@@ -457,13 +457,14 @@ fn touch_as_pointer() {
 			"inject frame",
 		],
 	);
+	// the pointer may be in the window already (it entered when the window
+	// showed, refresh_pointer_focus), then the finger only moves it there
+	assert!(
+		matches!(ev.first().map(String::as_str), Some("enter" | "motion")),
+		"{ev:?}"
+	);
 	assert_eq!(
-		ev,
-		[
-			"enter",
-			"button 0x110 Pressed",
-			"motion",
-			"button 0x110 Released"
-		]
+		ev[1..],
+		["button 0x110 Pressed", "motion", "button 0x110 Released"]
 	);
 }

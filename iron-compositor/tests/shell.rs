@@ -440,16 +440,25 @@ fn bar_windows_and_activation() {
 	assert!(c.pointer.is_some(), "no pointer");
 
 	// a tap on the bar goes to the bar, below it to the window
+	// the pointer is in the bar already: the windows changed under it
+	// (refresh_pointer_focus), so the tap only presses
 	let ev = tap(&dir, &mut c, &mut queue, 0, 0.05);
-	assert_eq!(ev, ["enter bar y=24", "press"]);
+	assert_eq!(ev, ["press"]);
 	let ev = tap(&dir, &mut c, &mut queue, 1, 0.5);
 	assert_eq!(ev, ["enter home y=196", "press"]);
 
-	// an app on top of home
+	// an app on top of home: the pointer, still where the last tap was,
+	// enters it as soon as it shows
 	window(&mut c, &mut queue, &dir, "app");
+	queue.roundtrip(&mut c).unwrap();
+	assert!(
+		c.events.contains(&"enter app y=196".to_string()),
+		"{:?}",
+		c.events
+	);
 	c.events.clear();
 	let ev = tap(&dir, &mut c, &mut queue, 2, 0.5);
-	assert_eq!(ev, ["enter app y=196", "press"]);
+	assert_eq!(ev, ["press"]);
 
 	// the bar is still on top of the app
 	let ev = tap(&dir, &mut c, &mut queue, 3, 0.05);
@@ -468,5 +477,11 @@ fn bar_windows_and_activation() {
 		.activate(c.token.take().unwrap(), &home);
 	queue.roundtrip(&mut c).unwrap();
 	let ev = tap(&dir, &mut c, &mut queue, 4, 0.5);
-	assert_eq!(ev, ["enter home y=196", "press"]);
+	// the pointer entered home when it came to the front, or at the tap
+	assert_eq!(ev.last().map(String::as_str), Some("press"), "{ev:?}");
+	assert!(
+		c.events.iter().chain(&ev).any(|e| e == "enter home y=196"),
+		"{:?} {ev:?}",
+		c.events
+	);
 }
