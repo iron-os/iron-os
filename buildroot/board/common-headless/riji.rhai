@@ -127,6 +127,19 @@ fn fakeroot(host_dir, target_dir, binaries_dir) {
 	ln.dir(wp_wants);
 	ln.execute();
 
+	// ALSA programs (chromium, electron) go through pipewire: alsa-lib
+	// reads /etc/alsa/conf.d, pipewire installs its pcm and the default
+	// in /usr/share/alsa/alsa.conf.d. Without them they took the sound
+	// card directly, past pipewire: its microphone mute didn't apply and
+	// nobody saw them record.
+	let alsa_conf = target_dir + "/etc/alsa/conf.d";
+	cmd(["mkdir", "-p", alsa_conf]).execute();
+	for f in ["50-pipewire.conf", "99-pipewire-default.conf"] {
+		let ln = cmd(["ln", "-sf", "/usr/share/alsa/alsa.conf.d/" + f, f]);
+		ln.dir(alsa_conf);
+		ln.execute();
+	}
+
 	// copy data folder (from common-headless)
 	fs::delete(binaries_dir + "/data");
 	fs::copy("./data", binaries_dir + "/");
