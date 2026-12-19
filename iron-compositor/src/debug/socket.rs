@@ -297,7 +297,8 @@ fn inject<'a>(
 	let time = state.start_time.elapsed().as_millis() as u32;
 
 	match (kind, slot) {
-		(Some("down"), Some(slot)) => state.touch_down(slot, pos, time),
+		// injected touches act like the lvgd frames' eGalax, edges filtered
+		(Some("down"), Some(slot)) => state.touch_down(slot, pos, time, true),
 		(Some("motion"), Some(slot)) => state.touch_motion(slot, pos, time),
 		(Some("up"), Some(slot)) => state.touch_up(slot, time),
 		(Some("frame"), _) => state.touch_frame(),

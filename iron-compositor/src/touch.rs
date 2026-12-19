@@ -2,11 +2,14 @@
 //!
 //! eGalax controllers lose releases and report phantom touches, so:
 //! - a touch on a dark display only wakes it, the client doesn't get it
-//! - a touch which goes down within EDGE px of a screen border is ignored
-//!   (no down for the client, no wake up), the phantom touches always are
-//!   at the very edge; once it moves further than EDGE_LEAVE px in it is a
-//!   real touch (a swipe from the edge) and the client gets a down there,
-//!   the phantoms jitter a few px, so leaving needs more than going down
+//! - on a controller with phantom touches (PHANTOM_EDGES, the eGalax of
+//!   the lvgd frames) a touch which goes down within EDGE px of a screen
+//!   border is ignored (no down for the client, no wake up), the phantom
+//!   touches always are at the very edge; once it moves further than
+//!   EDGE_LEAVE px in it is a real touch (a swipe from the edge) and the
+//!   client gets a down there, the phantoms jitter a few px, so leaving
+//!   needs more than going down. Other touchscreens (the Surface's) keep
+//!   their edges: a bar at the top edge gets taps on its upper rim
 //! - a new down on a slot which is still down first ends the old touch
 //! - all touches are cancelled when the display turns off or the
 //!   touchscreen disappears
@@ -37,8 +40,17 @@ type Pos = Point<f64, Logical>;
 /// Marks a window whose client was checked for wl_touch.
 struct TouchChecked;
 
+/// USB vendors of touch controllers with phantom touches at the screen
+/// edge: eGalax (0eef), the lvgd frames' P80H100.
+const PHANTOM_EDGES: &[u32] = &[0x0eef];
+
+/// If the edges of this touch device are filtered, by its USB id.
+pub fn phantom_edges(usb_id: Option<(u32, u32)>) -> bool {
+	usb_id.is_some_and(|(vendor, _)| PHANTOM_EDGES.contains(&vendor))
+}
+
 /// Distance in px from a screen border in which a touch going down is
-/// ignored.
+/// ignored, on a controller with phantom touches.
 const EDGE: f64 = 10.0;
 /// Distance in px from every screen border an ignored edge touch has to
 /// reach to become a real touch.
@@ -92,9 +104,18 @@ fn edge_distance(pos: Pos, output: Rectangle<i32, Logical>) -> f64 {
 }
 
 impl State {
-	pub fn touch_down(&mut self, slot: TouchSlot, pos: Option<Pos>, time: u32) {
+	/// A finger went down; `filter_edges` for a controller with phantom
+	/// touches at the edge.
+	pub fn touch_down(
+		&mut self,
+		slot: TouchSlot,
+		pos: Option<Pos>,
+		time: u32,
+		filter_edges: bool,
+	) {
 		let output = self.output_size();
-		let edge = pos.zip(output).is_some_and(|(p, o)| at_edge(p, o));
+		let edge =
+			filter_edges && pos.zip(output).is_some_and(|(p, o)| at_edge(p, o));
 		self.touch_stats.down(
 			slot.into(),
 			pos,
@@ -488,6 +509,15 @@ mod tests {
 	use super::*;
 
 	use std::time::Duration;
+
+	#[test]
+	fn phantom_edges_only_on_egalax() {
+		// the lvgd frames' eGalax P80H100
+		assert!(phantom_edges(Some((0x0eef, 0xc000))));
+		// the Surface Go 2's ELAN touchscreen (i2c, 04f3:2a1c)
+		assert!(!phantom_edges(Some((0x04f3, 0x2a1c))));
+		assert!(!phantom_edges(None));
+	}
 
 	#[test]
 	fn stuck() {

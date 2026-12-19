@@ -200,7 +200,14 @@ impl State {
 			InputEvent::TouchDown { event } => {
 				let pos =
 					self.output_pos(|size| event.position_transformed(size));
-				self.touch_down(event.slot(), pos, event.time_msec());
+				let filter_edges =
+					crate::touch::phantom_edges(event.device().usb_id());
+				self.touch_down(
+					event.slot(),
+					pos,
+					event.time_msec(),
+					filter_edges,
+				);
 			}
 			InputEvent::TouchMotion { event } => {
 				let pos =
