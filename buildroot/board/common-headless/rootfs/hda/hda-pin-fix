@@ -1,0 +1,24 @@
+#!/bin/sh
+# Corrects the pin configs of HDA codecs whose firmware reports them wrong,
+# before pipewire opens the sound card (a reconfig needs it closed).
+#
+# Surface Go 2 (Realtek ALC298, subsystem 0x10ec11ea): the headset jack's
+# microphone (pin 0x18) reports a plug when nothing is in, so the driver
+# marks the internal microphone unavailable and pipewire records from the
+# empty jack. Without presence detection (misc bit 0x100) both inputs count
+# as unknown and the internal microphone wins by its priority.
+
+for codec in /sys/class/sound/hwC*D*; do
+	[ -r "$codec/vendor_id" ] || continue
+	vendor=$(cat "$codec/vendor_id")
+	subsystem=$(cat "$codec/subsystem_id")
+	pins=""
+	case "$vendor:$subsystem" in
+	0x10ec0298:0x10ec11ea) pins="0x18 0x04a11140" ;;
+	esac
+	[ -n "$pins" ] || continue
+	echo "$pins" > "$codec/user_pin_configs" &&
+		echo 1 > "$codec/reconfig" &&
+		echo "hda-pin-fix: $codec: $pins"
+done
+exit 0

@@ -49,6 +49,12 @@ fn post_build(host_dir, target_dir, binaries_dir) {
 	fs::copy("./rootfs/libinput", target_dir + "/etc/");
 	fs::copy("./rootfs/wireplumber", target_dir + "/etc/");
 	fs::copy("./rootfs/system-sleep", target_dir + "/usr/lib/systemd/");
+	// wrong HDA pin configs corrected before pipewire (hda-pin-fix)
+	fs::copy("./rootfs/hda/hda-pin-fix", target_dir + "/usr/libexec/");
+	fs::copy(
+		"./rootfs/hda/hda-pin-fix.service",
+		target_dir + "/usr/lib/systemd/system/"
+	);
 
 
 	// create empty data folder (needed for fresh build since else
@@ -125,6 +131,18 @@ fn fakeroot(host_dir, target_dir, binaries_dir) {
 	]);
 	ln.dir(target_dir + "/etc/systemd/system/multi-user.target.wants/");
 	ln.execute();
+
+	// hda-pin-fix runs with the sound card and before pipewire
+	for wants in ["sound.target.wants", "pipewire.service.wants"] {
+		let dir = target_dir + "/etc/systemd/system/" + wants;
+		cmd(["mkdir", "-p", dir]).execute();
+		let ln = cmd([
+			"ln", "-sf",
+			"/usr/lib/systemd/system/hda-pin-fix.service", "hda-pin-fix.service"
+		]);
+		ln.dir(dir);
+		ln.execute();
+	}
 
 	// wireplumber starts with pipewire (its unit is WantedBy pipewire,
 	// presets don't enable it)

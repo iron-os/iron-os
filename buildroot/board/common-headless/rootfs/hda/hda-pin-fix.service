@@ -1,0 +1,12 @@
+[Unit]
+Description=Correct wrong HDA pin configs before pipewire opens the card
+DefaultDependencies=no
+After=systemd-modules-load.service systemd-udev-settle.service
+Before=pipewire.service pipewire.socket sound.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/hda-pin-fix
+
+[Install]
+WantedBy=sound.target pipewire.service
