@@ -4,6 +4,7 @@
 // -
 // - DisplayState (turn on off)
 
+pub mod bluetooth;
 pub mod device;
 pub mod network;
 

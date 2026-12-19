@@ -1,3 +1,4 @@
+mod bluez;
 mod device_info;
 mod network_manager;
 
@@ -19,6 +20,10 @@ use std::process::Stdio;
 
 use api::error::{Error as ApiError, Result as ApiResult};
 use api::requests::{
+	bluetooth::{
+		Bluetooth, BluetoothConnectReq, BluetoothDevice, BluetoothForgetReq,
+		BluetoothPairReq, BluetoothPowerReq, BluetoothReq, BluetoothScanReq,
+	},
 	device::{DeviceInfo, DeviceInfoReq, PowerState, SetPowerStateReq},
 	device::{
 		Disk as ApiDisk, Disks as ApiDisks, DisksReq, SetDisplayBrightnessReq,
@@ -74,6 +79,12 @@ pub async fn start(
 	server.register_request(connections);
 	server.register_request(add_connection);
 	server.register_request(remove_connection);
+	server.register_request(bluetooth);
+	server.register_request(bluetooth_power);
+	server.register_request(bluetooth_scan);
+	server.register_request(bluetooth_pair);
+	server.register_request(bluetooth_connect);
+	server.register_request(bluetooth_forget);
 	server.register_request(take_screenshot);
 	server.register_request(mouse_click);
 
@@ -503,4 +514,74 @@ async fn remove_connection(req: RemoveConnectionReq) -> ApiResult<EmptyJson> {
 		.await
 		.unwrap()
 		.map(|_| EmptyJson)
+}
+
+#[api(BluetoothReq)]
+async fn bluetooth() -> ApiResult<Bluetooth> {
+	let state = spawn_blocking(bluez::state)
+		.await
+		.unwrap()
+		.map_err(api_error_dbus)?;
+	Ok(Bluetooth {
+		available: state.available,
+		powered: state.powered,
+		discovering: state.discovering,
+		devices: state
+			.devices
+			.into_iter()
+			.map(|d| BluetoothDevice {
+				address: d.address,
+				name: d.name,
+				icon: d.icon,
+				paired: d.paired,
+				connected: d.connected,
+				rssi: d.rssi,
+			})
+			.collect(),
+	})
+}
+
+#[api(BluetoothPowerReq)]
+async fn bluetooth_power(req: BluetoothPowerReq) -> ApiResult<EmptyJson> {
+	spawn_blocking(move || bluez::set_powered(req.on))
+		.await
+		.unwrap()
+		.map_err(api_error_dbus)?;
+	Ok(EmptyJson)
+}
+
+#[api(BluetoothScanReq)]
+async fn bluetooth_scan(req: BluetoothScanReq) -> ApiResult<EmptyJson> {
+	spawn_blocking(move || bluez::scan(req.on))
+		.await
+		.unwrap()
+		.map_err(api_error_dbus)?;
+	Ok(EmptyJson)
+}
+
+#[api(BluetoothPairReq)]
+async fn bluetooth_pair(req: BluetoothPairReq) -> ApiResult<EmptyJson> {
+	spawn_blocking(move || bluez::pair(&req.address))
+		.await
+		.unwrap()
+		.map_err(api_error_dbus)?;
+	Ok(EmptyJson)
+}
+
+#[api(BluetoothConnectReq)]
+async fn bluetooth_connect(req: BluetoothConnectReq) -> ApiResult<EmptyJson> {
+	spawn_blocking(move || bluez::set_connected(&req.address, req.connect))
+		.await
+		.unwrap()
+		.map_err(api_error_dbus)?;
+	Ok(EmptyJson)
+}
+
+#[api(BluetoothForgetReq)]
+async fn bluetooth_forget(req: BluetoothForgetReq) -> ApiResult<EmptyJson> {
+	spawn_blocking(move || bluez::forget(&req.address))
+		.await
+		.unwrap()
+		.map_err(api_error_dbus)?;
+	Ok(EmptyJson)
 }

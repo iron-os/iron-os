@@ -1,4 +1,8 @@
 use crate::error::{Error, Result};
+use crate::requests::bluetooth::{
+	Bluetooth, BluetoothConnectReq, BluetoothForgetReq, BluetoothPairReq,
+	BluetoothPowerReq, BluetoothReq, BluetoothScanReq,
+};
 use crate::requests::device::{
 	DeviceInfo, DeviceInfoReq, Disk, DisksReq, MouseClickReq, PowerState,
 	SetDisplayBrightnessReq, SetDisplayStateReq, SetPowerStateReq,
@@ -137,6 +141,49 @@ impl Client {
 	}
 
 	/// Returns a PNG encoded screenshot of the main display
+	pub async fn bluetooth(&self) -> Result<Bluetooth> {
+		self.inner.request(BluetoothReq).await
+	}
+
+	pub async fn bluetooth_power(&self, on: bool) -> Result<()> {
+		self.inner
+			.request(BluetoothPowerReq { on })
+			.await
+			.map(|_| ())
+	}
+
+	pub async fn bluetooth_scan(&self, on: bool) -> Result<()> {
+		self.inner
+			.request(BluetoothScanReq { on })
+			.await
+			.map(|_| ())
+	}
+
+	pub async fn bluetooth_pair(&self, address: String) -> Result<()> {
+		self.inner
+			.request(BluetoothPairReq { address })
+			.await
+			.map(|_| ())
+	}
+
+	pub async fn bluetooth_connect(
+		&self,
+		address: String,
+		connect: bool,
+	) -> Result<()> {
+		self.inner
+			.request(BluetoothConnectReq { address, connect })
+			.await
+			.map(|_| ())
+	}
+
+	pub async fn bluetooth_forget(&self, address: String) -> Result<()> {
+		self.inner
+			.request(BluetoothForgetReq { address })
+			.await
+			.map(|_| ())
+	}
+
 	pub async fn take_screenshot(&self) -> Result<Vec<u8>> {
 		self.inner.request(TakeScreenshotReq).await.map(|s| s.0)
 	}

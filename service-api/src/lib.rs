@@ -36,6 +36,13 @@ pub enum Action {
 	NetworkAddConnection = 52,
 	NetworkRemoveConnection = 53,
 	NetworkAccessPoints = 54,
+	// bluetooth
+	Bluetooth = 56,
+	BluetoothPower = 57,
+	BluetoothScan = 58,
+	BluetoothPair = 59,
+	BluetoothConnect = 62,
+	BluetoothForget = 63,
 	// screenshots
 	TakeScreenshot = 60,
 	MouseClick = 61,
