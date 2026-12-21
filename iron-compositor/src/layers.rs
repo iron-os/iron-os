@@ -107,11 +107,22 @@ impl State {
 		}
 		let area = self.work_area();
 		let windows: Vec<_> = self.space.elements().cloned().collect();
+		let mut resized = false;
 		for window in windows {
 			if let Some(area) = area {
 				self.space.map_element(window.clone(), area.loc, false);
 			}
+			let size = || {
+				window
+					.toplevel()
+					.and_then(|t| t.with_pending_state(|s| s.size))
+			};
+			let before = size();
 			self.configure_fullscreen(&window);
+			resized |= before.is_some() && before != size();
+		}
+		if resized {
+			self.start_settle(crate::settle::RESIZE);
 		}
 		self.schedule_render();
 	}

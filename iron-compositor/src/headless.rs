@@ -110,10 +110,16 @@ fn render(state: &mut State) {
 	let Some(output) = state.output.clone() else {
 		return;
 	};
+	let hold = state.holding();
 	let Backend::Headless(backend) = &mut state.backend else {
 		return;
 	};
 	backend.frame_pending = false;
+	// the last frame stays, the clients draw on at their new size
+	if hold {
+		state.send_frames();
+		return;
+	}
 
 	let renderer = &mut backend.renderer;
 	if backend.target.is_none() {

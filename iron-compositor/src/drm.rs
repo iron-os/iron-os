@@ -396,6 +396,7 @@ fn render(state: &mut State) {
 	let Some(output) = state.output.clone() else {
 		return;
 	};
+	let hold = state.holding();
 	let Backend::Drm(b) = &mut state.backend else {
 		return;
 	};
@@ -453,21 +454,28 @@ fn render(state: &mut State) {
 	// chromium's fullscreen buffer goes straight to the primary plane when
 	// the gpu can scan it out, which saves a copy of every frame; overlay
 	// and cursor planes stay unused
-	let res = s.compositor.render_frame(
-		&mut b.renderer,
-		&elements,
-		render::CLEAR_COLOR,
-		FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT,
-	);
+	let res = (!hold).then(|| {
+		s.compositor.render_frame(
+			&mut b.renderer,
+			&elements,
+			render::CLEAR_COLOR,
+			FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT,
+		)
+	});
 
 	// llvmpipe draws in threads and the frame has no fence the kernel waits
 	// for, vmwgfx without 3d showed half drawn frames until the next one
-	if b.software && matches!(&res, Ok(r) if !r.is_empty) {
+	if b.software && matches!(&res, Some(Ok(r)) if !r.is_empty) {
 		let _ = b.renderer.with_context(|gl| unsafe { gl.Finish() });
 	}
 
 	let (queued, failed) = match res {
-		Ok(res) if !res.is_empty => match s.compositor.queue_frame(()) {
+		// the last frame stays on screen, the timer below looks again
+		None => {
+			s.redraw = true;
+			(false, false)
+		}
+		Some(Ok(res)) if !res.is_empty => match s.compositor.queue_frame(()) {
 			Ok(()) => (true, false),
 			Err(e) => {
 				b.render_warn.warn(format!("queue frame failed {e}"));
@@ -475,8 +483,8 @@ fn render(state: &mut State) {
 			}
 		},
 		// nothing changed
-		Ok(_) => (false, false),
-		Err(e) => {
+		Some(Ok(_)) => (false, false),
+		Some(Err(e)) => {
 			b.render_warn.warn(format!("render frame failed {e:?}"));
 			(false, true)
 		}

@@ -18,6 +18,7 @@ mod kiosk;
 mod layers;
 mod protocols;
 mod render;
+mod settle;
 mod state;
 mod stats;
 mod text_input;

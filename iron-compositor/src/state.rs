@@ -3,6 +3,7 @@ use crate::cursor::Cursor;
 use crate::debug::Debug;
 use crate::handlers::ClientState;
 use crate::kiosk::KioskState;
+use crate::settle::Settle;
 use crate::touch::Touches;
 use crate::touch_stats::TouchStats;
 use crate::{drm, headless, text_input};
@@ -149,6 +150,10 @@ pub struct State {
 	pub swallowed_buttons: Vec<u32>,
 	pub cursor: Cursor,
 
+	/// holds the frame while windows and bars take a new size or the
+	/// next window comes
+	pub settle: Settle,
+
 	pub debug: Debug,
 	pub touch_stats: TouchStats,
 }
@@ -230,6 +235,7 @@ impl State {
 			touch_pointer: false,
 			swallowed_buttons: vec![],
 			cursor: Cursor::new(),
+			settle: Settle::default(),
 			debug: Debug::new(),
 			touch_stats: TouchStats::new(),
 		})
@@ -274,6 +280,7 @@ impl State {
 		}
 		info!("transform {transform:?}");
 		output.change_current_state(None, Some(transform), None, None);
+		self.start_settle(crate::settle::RESIZE);
 		// the space takes the turned size
 		self.space.map_output(&output, (0, 0));
 		self.arrange();

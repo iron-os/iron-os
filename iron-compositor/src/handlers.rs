@@ -162,6 +162,7 @@ impl XdgShellHandler for State {
 		if let Some(window) = window {
 			self.space.unmap_elem(&window);
 		}
+		self.start_settle(crate::settle::EMPTY);
 		self.focus_top();
 		self.schedule_render();
 	}
