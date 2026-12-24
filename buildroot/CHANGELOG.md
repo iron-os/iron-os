@@ -1,3 +1,9 @@
+## Unreleased
+- Debug: ssh accepts the public password only until the device has an ssh key
+  in `/home/user/.ssh/authorized_keys`, this includes devices which already
+  have one
+- `ssh-keys` in a product file puts them on the image
+
 ## 2026.12.6
 - iron-compositor: a touch which goes down within 10px of a screen border is
   ignored (no down for the app, no display wake up), the phantom touches of the

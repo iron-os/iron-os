@@ -134,6 +134,9 @@ on-run = "example-binary"
 # a debug or release build
 # based on this you can then toggle features inside your application
 product = "one"
+# optional: the ssh keys which can log in on a `Debug` build, without them
+# everybody can with the password
+# ssh-keys = ["ssh-ed25519 AAAA... you@your-pc"]
 
 [[source]]
 address = "myaddr:port"
@@ -170,3 +173,13 @@ If you have done a `Debug` build you will be able to ssh into your new os:
 user: user
 password: Password!
 ```
+
+Everybody knows this password, so use it only for a first test. Once a device
+has an ssh key, only the key works over ssh:
+- for a new image, add `ssh-keys` to the product file, above the first
+  `[[source]]`
+- on a running device, run `ssh-copy-id user@<ip>` and restart it
+
+Lines with options before the key (`from=...`) don't turn the password off.
+
+`sudo` still asks for the password.
