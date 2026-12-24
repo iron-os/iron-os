@@ -66,6 +66,14 @@ fn post_build(host_dir, target_dir, binaries_dir) {
 			"ExecStartPre=/usr/bin/ssh-keygen -A -f /data"
 		);
 
+		// no password login once the device has an ssh key
+		fs::copy("./rootfs/start-sshd.sh", target_dir + "/usr/libexec/");
+		let sshd_start = regex("ExecStart=.*");
+		sshd_start.replace_file(
+			target_dir + "/usr/lib/systemd/system/sshd.service",
+			"ExecStart=/usr/libexec/start-sshd.sh"
+		);
+
 		if fs::contains(sshd_config, "/data/etc") == false {
 			fs::append(sshd_config, [
 				"HostKey /data/etc/ssh/ssh_host_rsa_key",
@@ -292,6 +300,18 @@ fn create_image_fakeroot(host_dir, binaries_dir, buildroot_dir) {
 
 	fs::delete(binaries_dir + "/data/packages");
 	fs::copy(binaries_dir + "/packages", binaries_dir + "/data/packages");
+
+	// the ssh keys of the product, the folder may still have the ones of the
+	// product before
+	let ssh_dir = binaries_dir + "/data/home/user/.ssh";
+	fs::delete(ssh_dir);
+	if fs::is_file(binaries_dir + "/authorized_keys") {
+		fs::create_dir(ssh_dir);
+		fs::copy(binaries_dir + "/authorized_keys", ssh_dir + "/");
+		// sshd ignores keys others could change
+		chmod("700", ssh_dir);
+		chmod("600", ssh_dir + "/authorized_keys");
+	}
 
 	// set corrects rights
 	chown("14:15", binaries_dir + "/data/home");

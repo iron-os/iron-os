@@ -220,6 +220,8 @@ fn create_image(product, board, channel, device_id) {
 	publisher.dir(images);
 	publisher.execute();
 
+	write_ssh_keys(product_toml, images);
+
 	// create the image
 	let full_images = fs::full_path(images);
 
@@ -251,6 +253,36 @@ fn create_image(product, board, channel, device_id) {
 	}
 
 	print("created: " + img_path);
+}
+
+// Writes the `ssh-keys` of the product for create_image_fakeroot, which puts
+// them on the data partition.
+fn write_ssh_keys(product_toml, images) {
+	let file = images + "/authorized_keys";
+	// maybe there from another product
+	fs::delete(file);
+
+	if !("ssh-keys" in product_toml) {
+		return;
+	}
+	let keys = product_toml["ssh-keys"];
+	if keys.len() == 0 {
+		panic("ssh-keys is empty, remove it to allow the password");
+	}
+
+	// one key sshd can't use would lock its owner out, options are not
+	// supported (see start-sshd.sh)
+	let key_reg = regex("^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\\.com) [^\\n]+$");
+	let check = cmd(["ssh-keygen", "-lf", file]);
+	print("ssh keys of the image:");
+	for key in keys {
+		if !key_reg.matches(key) {
+			panic("not a public ssh key: " + key);
+		}
+		fs::write(file, key + "\n");
+		check.execute();
+	}
+	fs::write(file, keys);
 }
 
 fn config() {
