@@ -34,11 +34,12 @@ Buildroot configuration is split between boards and products.
 
 #### Boards
 
-Boards are pre configured buildroot configurations. At the moment four boards exist:
+Boards are pre configured buildroot configurations. At the moment five boards exist:
 - intel
 - intel-headless
 - pi4
 - pi4-headless
+- pi5-headless
 
 #### Products
 

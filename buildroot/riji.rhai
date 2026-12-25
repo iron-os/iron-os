@@ -408,6 +408,8 @@ fn arch_by_board(board) {
 		return "Arm64";
 	} else if board == "pi4-headless" {
 		return "Arm64";
+	} else if board == "pi5-headless" {
+		return "Arm64";
 	} else {
 		panic("board " + board + " not found")
 	}
@@ -426,6 +428,8 @@ fn board_by_arch(arch) {
 			return "pi4";
 		} else if fs::is_dir(br + "pi4-headless") {
 			return "pi4-headless";
+		} else if fs::is_dir(br + "pi5-headless") {
+			return "pi5-headless";
 		}
 	}
 

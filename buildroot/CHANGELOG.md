@@ -3,6 +3,9 @@
   in `/home/user/.ssh/authorized_keys`, this includes devices which already
   have one
 - `ssh-keys` in a product file puts them on the image
+- new board `pi5-headless` (Raspberry Pi 5), booted by the firmware without
+  u-boot, with wifi, spi and the camera drivers
+- `user` can use `/dev/spidev*`
 
 ## 2026.12.6
 - iron-compositor: a touch which goes down within 10px of a screen border is

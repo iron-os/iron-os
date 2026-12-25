@@ -1,0 +1,2 @@
+# the packages run as user
+SUBSYSTEM=="spidev", OWNER="user"

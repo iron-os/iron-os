@@ -1,0 +1,17 @@
+# created from config.templ, which gets replaced with an update
+#
+# the root partition of this config, the service reads it to detect an
+# update which was never booted
+# root=PARTUUID=ROOTFS_UUID
+
+arm_64bit=1
+
+# the kernel and its command line, both change with an update
+kernel=KERNEL_NAME
+cmdline=CMDLINE_NAME
+
+# /dev/spidev0.0 and /dev/spidev0.1 on the gpio header
+dtparam=spi=on
+
+# loads the overlay of the connected camera
+camera_auto_detect=1

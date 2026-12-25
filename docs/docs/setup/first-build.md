@@ -21,7 +21,7 @@ riji build intel Release
 # riji build <board> <channel>
 ```
 
-Board here can be one of `intel`, `intel-headless`, `pi4` and `pi4-headless` and channel can be `Debug` or `Release`.
+Board here can be one of `intel`, `intel-headless`, `pi4`, `pi4-headless` and `pi5-headless` and channel can be `Debug` or `Release`.
 In `Debug` builds ssh and other useful tools are included.
 
 To finish the build we need to upload the image to the package server:

@@ -196,6 +196,14 @@ fn post_image(buildroot_dir, host_dir, binaries_dir) {
 			data_uuid,
 			binaries_dir
 		);
+	} else if fs::is_file(binaries_dir + "/using_rpi") {
+		post_image_using_rpi(
+			image_file,
+			boot_uuid,
+			rootfs_uuid,
+			data_uuid,
+			binaries_dir
+		);
 	} else {
 		panic("unkown bootloader");
 	}
@@ -293,6 +301,49 @@ fn post_image_using_uboot(
 	data_uuid_reg.replace_file(binaries_dir + "/genimage-uboot.cfg", data_uuid);
 }
 
+// the firmware of the raspberry pi 5 loads the kernel without a bootloader
+fn post_image_using_rpi(
+	image_file,
+	boot_uuid,
+	rootfs_uuid,
+	data_uuid,
+	binaries_dir
+) {
+	// everything that belongs to the kernel and gets updated with it
+	let boot_dir = binaries_dir + "/rpi-boot";
+	fs::delete(boot_dir);
+	fs::create_dir(boot_dir);
+	fs::copy(binaries_dir + "/rpi-firmware/overlays", boot_dir + "/");
+	for dtb in ["bcm2712-rpi-5-b.dtb", "bcm2712d0-rpi-5-b.dtb"] {
+		fs::copy(binaries_dir + "/" + dtb, boot_dir + "/");
+	}
+
+	let rootfs_uuid_reg = regex("ROOTFS_UUID");
+	let kernel_reg = regex("KERNEL_NAME");
+
+	let cmdline = binaries_dir + "/cmdline.txt";
+	fs::copy(binaries_dir + "/cmdline.templ", cmdline);
+	rootfs_uuid_reg.replace_file(cmdline, rootfs_uuid);
+	kernel_reg.replace_file(cmdline, image_file);
+
+	let config = binaries_dir + "/config.txt";
+	fs::copy(binaries_dir + "/config.templ", config);
+	rootfs_uuid_reg.replace_file(config, rootfs_uuid);
+	kernel_reg.replace_file(config, image_file);
+	let cmdline_reg = regex("CMDLINE_NAME");
+	cmdline_reg.replace_file(config, "cmdline.txt");
+
+	let genimage = binaries_dir + "/genimage-rpi.cfg";
+	rootfs_uuid_reg.replace_file(genimage, rootfs_uuid);
+	// replace_file only replaces the first match
+	kernel_reg.replace_file(genimage, image_file);
+	kernel_reg.replace_file(genimage, image_file);
+	let boot_uuid_reg = regex("EFI_UUID");
+	boot_uuid_reg.replace_file(genimage, boot_uuid);
+	let data_uuid_reg = regex("DATA_UUID");
+	data_uuid_reg.replace_file(genimage, data_uuid);
+}
+
 fn create_image_fakeroot(host_dir, binaries_dir, buildroot_dir) {
 	if !fs::is_dir(binaries_dir + "/packages") {
 		panic("you need to download the packages first");
@@ -367,6 +418,8 @@ fn create_image(binaries_dir, buildroot_dir) {
 		genimage_cfg = binaries_dir + "/genimage-efi.cfg";
 	} else if fs::is_file(binaries_dir + "/genimage-uboot.cfg") {
 		genimage_cfg = binaries_dir + "/genimage-uboot.cfg";
+	} else if fs::is_file(binaries_dir + "/genimage-rpi.cfg") {
+		genimage_cfg = binaries_dir + "/genimage-rpi.cfg";
 	} else {
 		panic("no genimage config found");
 	}
