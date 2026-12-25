@@ -1,7 +1,9 @@
 use crate::error::Result;
 use crate::util::{
-	compress, copy, create_dir, hash_file, read_toml, remove_dir,
+	compress, copy, copy_dir, create_dir, hash_file, read_toml, remove_dir,
 };
+
+use std::path::Path;
 
 use tokio::fs;
 
@@ -107,14 +109,24 @@ async fn create_tar_gz(cfg: &ImageToml) -> Result<()> {
 			let img_path = format!("{tmp_path}/Image.gz");
 			// copy kernel
 			copy("./Image.gz", &img_path).await?;
-			// copy bootloader
-			copy("./u-boot.bin", &format!("{tmp_path}/u-boot.bin")).await?;
-			// copy uboot config
-			copy(
-				"./extlinux/extlinux.templ",
-				&format!("{tmp_path}/extlinux.templ"),
-			)
-			.await?;
+
+			if Path::new("./using_rpi").is_file() {
+				// copy device trees and overlays
+				copy_dir("./rpi-boot", &format!("{tmp_path}/rpi-boot"))?;
+				// copy boot config
+				for file in ["config.templ", "cmdline.templ"] {
+					copy(file, &format!("{tmp_path}/{file}")).await?;
+				}
+			} else {
+				// copy bootloader
+				copy("./u-boot.bin", &format!("{tmp_path}/u-boot.bin")).await?;
+				// copy uboot config
+				copy(
+					"./extlinux/extlinux.templ",
+					&format!("{tmp_path}/extlinux.templ"),
+				)
+				.await?;
+			}
 
 			img_path
 		}

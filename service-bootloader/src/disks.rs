@@ -29,7 +29,7 @@ use rand::RngCore;
 // the size of the boot partition for new installs (128M - 32K)
 //
 // the boot partition of the install disk gets copied into it, so it needs to
-// be at least as big as the one in genimage-efi.cfg and genimage-uboot.cfg
+// be at least as big as the one in the genimage-*.cfg files
 //
 // devices installed before 2026.10 have 52_396_032 bytes (50M - 32K) which
 // limits the kernel to 20mb (bzImage and bzImageB need to fit), pack-image
@@ -745,6 +745,9 @@ fn configure_disk(disk: &mut Disk) -> Result<(), InstallError> {
 			"/mnt/extlinux/extlinux.tmp",
 			"/mnt/extlinux/extlinux.conf",
 		)?;
+	} else if Path::new("/mnt/config.templ").is_file() {
+		// is raspberry pi 5
+		write_rpi_config(Path::new("/mnt"), &root_uuid, IMAGE_NAME)?;
 	} else {
 		return Err(io_other("bootloader not identified").into());
 	}
@@ -903,6 +906,15 @@ pub fn update(path: &str, version: &VersionInfo) -> io::Result<()> {
 			write_synced("/boot/EFI/BOOT/grub.tmp", grub)?;
 			fs::rename("/boot/EFI/BOOT/grub.tmp", "/boot/EFI/BOOT/grub.cfg")?;
 		}
+		Architecture::Arm64 if Path::new("/boot/config.templ").is_file() => {
+			// is raspberry pi 5
+			update_rpi_boot(
+				Path::new(path),
+				Path::new("/boot"),
+				&other_uuid.to_string(),
+				other_kernel,
+			)?;
+		}
 		Architecture::Arm64 => {
 			let exists = Path::new("/boot/extlinux/extlinux.templ").is_file();
 			if !exists {
@@ -959,6 +971,60 @@ pub fn update(path: &str, version: &VersionInfo) -> io::Result<()> {
 	Ok(())
 }
 
+/// Updates the boot partition of a raspberry pi 5
+///
+/// Its firmware loads the kernel itself, there is no bootloader to update.
+fn update_rpi_boot(
+	path: &Path,
+	boot: &Path,
+	root_uuid: &str,
+	kernel: &str,
+) -> io::Result<()> {
+	// device trees and overlays, shared by both kernels
+	for dir in ["", "overlays"] {
+		let from = path.join("rpi-boot").join(dir);
+		let to = boot.join(dir);
+		fs::create_dir_all(&to)?;
+		for file in list_files(from)? {
+			replace_synced(&file, &to)?;
+		}
+	}
+
+	for templ in ["config.templ", "cmdline.templ"] {
+		replace_synced(&path.join(templ), boot)?;
+	}
+
+	write_rpi_config(boot, root_uuid, kernel)
+}
+
+/// Writes the cmdline and config.txt of a raspberry pi 5
+///
+/// Each kernel has its own cmdline file and config.txt selects both, so
+/// replacing config.txt is the only step that changes what gets booted.
+fn write_rpi_config(
+	boot: &Path,
+	root_uuid: &str,
+	kernel: &str,
+) -> io::Result<()> {
+	let cmdline_name = if kernel == IMAGE_NAME {
+		"cmdline.txt"
+	} else {
+		"cmdlineB.txt"
+	};
+
+	let cmdline = read_to_string(boot.join("cmdline.templ"))?;
+	let cmdline = cmdline.replace("ROOTFS_UUID", root_uuid);
+	let cmdline = cmdline.replace("KERNEL_NAME", kernel);
+	write_synced(boot.join(cmdline_name), cmdline)?;
+
+	let config = read_to_string(boot.join("config.templ"))?;
+	let config = config.replace("ROOTFS_UUID", root_uuid);
+	let config = config.replace("KERNEL_NAME", kernel);
+	let config = config.replace("CMDLINE_NAME", cmdline_name);
+	write_synced(boot.join("config.tmp"), config)?;
+	fs::rename(boot.join("config.tmp"), boot.join("config.txt"))
+}
+
 /// Makes sure the file contains a complete ext2/3/4 filesystem
 ///
 /// Writing a truncated rootfs would leave a root partition which doesn't boot.
@@ -1000,6 +1066,14 @@ fn check_ext_fs_len(file: &mut File, len: u64) -> io::Result<()> {
 fn copy_synced(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
 	fs::copy(from, &to)?;
 	File::open(to)?.sync_all()
+}
+
+/// Copies a file into a directory, atomically replacing the existing one
+fn replace_synced(file: &Path, dir: &Path) -> io::Result<()> {
+	let name = file.file_name().ok_or_else(|| io_other("no file name"))?;
+	let tmp = dir.join("update.tmp");
+	copy_synced(file, &tmp)?;
+	fs::rename(tmp, dir.join(name))
 }
 
 /// Writes a file and makes sure it is on disk, see copy_synced
@@ -1552,6 +1626,52 @@ mod tests {
 		let disk = read(&tmp.0);
 		assert_eq!(entries(disk.partitions()), entries(&new));
 		verify_with_sfdisk(&tmp.0);
+	}
+
+	#[test]
+	fn rpi_boot_update() {
+		let dir = std::env::temp_dir()
+			.join(format!("iron-disks-{}-rpi", std::process::id()));
+		let (image, boot) = (dir.join("image"), dir.join("boot"));
+		fs::create_dir_all(image.join("rpi-boot/overlays")).unwrap();
+		fs::create_dir_all(&boot).unwrap();
+		let board = Path::new(env!("CARGO_MANIFEST_DIR"))
+			.join("../buildroot/board/pi5-headless");
+		for name in ["config", "cmdline"] {
+			let templ = format!("{name}.templ");
+			fs::copy(board.join(format!("{name}.txt")), image.join(templ))
+				.unwrap();
+		}
+		fs::write(image.join("rpi-boot/pi.dtb"), "new").unwrap();
+		fs::write(image.join("rpi-boot/overlays/a.dtbo"), "new").unwrap();
+		fs::write(boot.join("pi.dtb"), "old").unwrap();
+
+		let read = |name: &str| read_to_string(boot.join(name)).unwrap();
+
+		update_rpi_boot(&image, &boot, "uuid-a", IMAGE_NAME).unwrap();
+		assert_eq!(read("pi.dtb"), "new");
+		assert_eq!(read("overlays/a.dtbo"), "new");
+		let cmdline_a = read("cmdline.txt");
+		assert!(cmdline_a.starts_with(&format!(
+			"BOOT_IMAGE=/{IMAGE_NAME} root=PARTUUID=uuid-a "
+		)));
+		let config = read("config.txt");
+		assert!(config.contains(&format!("\nkernel={IMAGE_NAME}\n")));
+		assert!(config.contains("\ncmdline=cmdline.txt\n"));
+
+		// the cmdline of the other kernel stays as it is
+		update_rpi_boot(&image, &boot, "uuid-b", IMAGE_NAME_B).unwrap();
+		assert_eq!(read("cmdline.txt"), cmdline_a);
+		assert!(read("cmdlineB.txt").starts_with(&format!(
+			"BOOT_IMAGE=/{IMAGE_NAME_B} root=PARTUUID=uuid-b "
+		)));
+		let config = read("config.txt");
+		assert!(config.contains(&format!("\nkernel={IMAGE_NAME_B}\n")));
+		assert!(config.contains("\ncmdline=cmdlineB.txt\n"));
+		// service/src/packages/reboot.rs looks for it
+		assert!(config.contains(" root=PARTUUID=uuid-b\n"));
+
+		fs::remove_dir_all(dir).unwrap();
 	}
 
 	#[test]

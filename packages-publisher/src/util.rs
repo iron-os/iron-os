@@ -64,6 +64,18 @@ pub async fn copy(from: &str, to: &str) -> Result<()> {
 		.map_err(|e| err!(e, "could not copy {:?} to {:?}", from, to))
 }
 
+pub fn copy_dir(from: &str, to: &str) -> Result<()> {
+	let stat = Command::new("cp")
+		.args(&["-r", from, to])
+		.status()
+		.map_err(|e| err!(e, "could not call cp"))?;
+	if stat.success() {
+		Ok(())
+	} else {
+		Err(err!("exit status non zero", "could not copy {:?}", from))
+	}
+}
+
 pub fn compress(name: &str, path: &str, inner: &str) -> Result<()> {
 	// tar -zcvf name.tar.gz -C source name
 	let stat = Command::new("tar")
