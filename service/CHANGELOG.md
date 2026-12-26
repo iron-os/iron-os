@@ -1,3 +1,7 @@
+## Unreleased
+- Chromium has 40s to start before the watchdog restarts it, it got restarted
+  in a loop on a slow device
+
 ## 1.2.11
 - Requires image 2026.11.2 (devices with the new partition layout, #22),
   1.2.9 and 1.2.10 were only test builds on two devices

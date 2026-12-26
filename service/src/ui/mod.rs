@@ -10,9 +10,13 @@ use std::sync::Arc;
 
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
-use tokio::time::{self, Duration};
+use tokio::time::{self, Duration, Instant};
 
 use fire::{data_struct, static_file, static_files};
+
+/// How long chromium has for its first StillAlive after a start, from an sd
+/// card it takes longer than the interval of the watchdog.
+const START_TIMEOUT: Duration = Duration::from_secs(40);
 
 // start chromium and the server manually
 // but then return a task which contains the server
@@ -52,12 +56,20 @@ pub async fn start(
 
 	let watchdog_task = tokio::spawn(async move {
 		let mut interval = time::interval(Duration::from_secs(8));
+		let mut started = Instant::now();
+		// since the last start
+		let mut was_alive = false;
 		loop {
 			interval.tick().await;
-			let everything_ok = web_watchdog.reset();
+			if web_watchdog.reset() {
+				was_alive = true;
+				continue;
+			}
 
-			if !everything_ok {
+			if was_alive || started.elapsed() >= START_TIMEOUT {
 				eprintln!("chromium watchdog failed");
+				started = Instant::now();
+				was_alive = false;
 
 				if context::is_release() {
 					let res = client.systemd_restart("chromium").await;
@@ -144,7 +156,7 @@ pub struct WebWatchDog {
 impl WebWatchDog {
 	pub fn new() -> Self {
 		Self {
-			inner: Arc::new(AtomicBool::new(true)),
+			inner: Arc::new(AtomicBool::new(false)),
 		}
 	}
 
