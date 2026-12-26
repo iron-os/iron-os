@@ -11,7 +11,9 @@ use crate::state::{
 use crate::stats::LimitedWarn;
 
 use std::ffi::{c_char, CStr};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use std::{fs, thread};
 
 use smithay::backend::allocator::gbm::{
 	GbmAllocator, GbmBufferFlags, GbmDevice,
@@ -35,7 +37,8 @@ use smithay::backend::udev::{all_gpus, primary_gpu, UdevBackend, UdevEvent};
 use smithay::output::{Mode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::LoopHandle;
-use smithay::reexports::drm::control::{connector, crtc, Device as _};
+use smithay::reexports::drm::control::connector::{self, Interface};
+use smithay::reexports::drm::control::{crtc, Device as _};
 use smithay::reexports::input::event::{DeviceEvent, EventTrait};
 use smithay::reexports::input::{Event as InputEventRaw, Libinput};
 use smithay::reexports::rustix::fs::OFlags;
@@ -52,6 +55,11 @@ type GbmDrmCompositor = DrmCompositor<
 
 /// if a page flip did not complete after this time we stop waiting for it
 const FLIP_TIMEOUT: Duration = Duration::from_secs(1);
+
+const DRM_CLASS_DIR: &str = "/sys/class/drm";
+
+/// how long to wait for the driver of the gpu
+const GPU_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct DrmBackend {
 	pub renderer: GlesRenderer,
@@ -100,11 +108,7 @@ pub fn init(
 	let seat = session.seat();
 	info!("session on seat {seat}");
 
-	let path = primary_gpu(&seat)
-		.ok()
-		.flatten()
-		.or_else(|| all_gpus(&seat).ok()?.into_iter().next())
-		.ok_or("no gpu found")?;
+	let path = wait_for_gpu(&seat).ok_or("no gpu with a display found")?;
 	info!("using gpu {}", path.display());
 
 	let fd = session
@@ -193,6 +197,39 @@ pub fn init(
 	})
 }
 
+/// Waits until a gpu which has a display output exists, its driver may still
+/// be loading when we get started at boot.
+fn wait_for_gpu(seat: &str) -> Option<PathBuf> {
+	let start = Instant::now();
+	loop {
+		// the first gpu can be one without a display output: on the
+		// raspberry pi 4 the 3d core (v3d) is a device of its own
+		let gpu = primary_gpu(seat)
+			.ok()
+			.flatten()
+			.into_iter()
+			.chain(all_gpus(seat).unwrap_or_default())
+			.find(|path| has_connector(Path::new(DRM_CLASS_DIR), path));
+		if gpu.is_some() || start.elapsed() >= GPU_TIMEOUT {
+			return gpu;
+		}
+		thread::sleep(Duration::from_millis(100));
+	}
+}
+
+/// Whether the kernel lists a connector of the gpu, e.g. card1-DSI-1 for
+/// /dev/dri/card1.
+fn has_connector(class_dir: &Path, gpu: &Path) -> bool {
+	let Some(name) = gpu.file_name().and_then(|n| n.to_str()) else {
+		return false;
+	};
+	let prefix = format!("{name}-");
+	fs::read_dir(class_dir).is_ok_and(|dir| {
+		dir.flatten()
+			.any(|e| e.file_name().to_string_lossy().starts_with(&prefix))
+	})
+}
+
 pub fn start(state: &mut State) {
 	add_pending_devices(state);
 	scan_connectors(state);
@@ -262,10 +299,16 @@ fn find_connector(
 ) -> Option<(connector::Info, crtc::Handle)> {
 	let res = device.resource_handles().ok()?;
 
-	for conn in res.connectors() {
-		let Ok(info) = device.get_connector(*conn, true) else {
-			continue;
-		};
+	let mut connectors = res
+		.connectors()
+		.iter()
+		.filter_map(|conn| device.get_connector(*conn, true).ok())
+		.collect::<Vec<_>>();
+	// a dsi display is built in and has the touchscreen, a hdmi display
+	// next to it is only for debugging
+	connectors.sort_by_key(|info| info.interface() != Interface::DSI);
+
+	for info in connectors {
 		if info.state() != connector::State::Connected
 			|| info.modes().is_empty()
 		{
@@ -710,5 +753,26 @@ fn session_event(state: &mut State, event: SessionEvent) {
 			}
 			state.schedule_render();
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn gpu_with_connector() {
+		let dir = std::env::temp_dir()
+			.join(format!("iron-compositor-drm-{}", std::process::id()));
+		for name in ["card0", "card1", "card1-DSI-1", "card10", "renderD128"] {
+			fs::create_dir_all(dir.join(name)).unwrap();
+		}
+
+		let has = |gpu: &str| has_connector(&dir, Path::new(gpu));
+		assert!(!has("/dev/dri/card0"));
+		assert!(has("/dev/dri/card1"));
+		assert!(!has("/dev/dri/card10"));
+
+		fs::remove_dir_all(dir).unwrap();
 	}
 }
