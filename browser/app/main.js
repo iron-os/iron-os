@@ -102,7 +102,8 @@ function createWindow() {
 	wc.on('unresponsive', () => rendererOk = false);
 	wc.on('responsive', () => rendererOk = true);
 
-	win.loadURL(LOADING_PAGE);
+	// rejects if the service sends an url before it is loaded
+	win.loadURL(LOADING_PAGE).catch(() => {});
 }
 
 // talks to the service like the old landing page did: receives urls and
