@@ -28,7 +28,11 @@ fn create_config(channel, defconfig, linuxconfig, images) {
 	fs::copy("./config.txt", images + "/config.templ");
 	fs::copy("./cmdline.txt", images + "/cmdline.templ");
 
-	fs::write(images + "/using_rpi", "yes");
+	// the device trees which belong on the boot partition
+	fs::write(
+		images + "/using_rpi",
+		"bcm2712-rpi-5-b.dtb bcm2712d0-rpi-5-b.dtb"
+	);
 }
 
 fn apply_patch(channel, buildroot) {

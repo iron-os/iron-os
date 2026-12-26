@@ -6,6 +6,13 @@
 - new board `pi5-headless` (Raspberry Pi 5), booted by the firmware without
   u-boot, with wifi, spi and the camera drivers
 - `user` can use `/dev/spidev*`
+- board `pi4`: kernel 6.12, booted by the firmware without u-boot like the Pi 5,
+  which loads the overlay of the connected touch display (7" or Touch
+  Display 2). Devices with an older `pi4` image can't update to it, they need
+  to be installed again; `pi4-headless` still uses u-boot
+- iron-compositor: uses the gpu which has a display output (on the Pi 4 the 3D
+  core is a device of its own), waits up to 10s for its driver and prefers a
+  DSI display over HDMI
 
 ## 2026.12.6
 - iron-compositor: a touch which goes down within 10px of a screen border is

@@ -301,7 +301,7 @@ fn post_image_using_uboot(
 	data_uuid_reg.replace_file(binaries_dir + "/genimage-uboot.cfg", data_uuid);
 }
 
-// the firmware of the raspberry pi 5 loads the kernel without a bootloader
+// the firmware of the raspberry pi loads the kernel without a bootloader
 fn post_image_using_rpi(
 	image_file,
 	boot_uuid,
@@ -314,7 +314,7 @@ fn post_image_using_rpi(
 	fs::delete(boot_dir);
 	fs::create_dir(boot_dir);
 	fs::copy(binaries_dir + "/rpi-firmware/overlays", boot_dir + "/");
-	for dtb in ["bcm2712-rpi-5-b.dtb", "bcm2712d0-rpi-5-b.dtb"] {
+	for dtb in fs::read(binaries_dir + "/using_rpi").trim().split(" ") {
 		fs::copy(binaries_dir + "/" + dtb, boot_dir + "/");
 	}
 

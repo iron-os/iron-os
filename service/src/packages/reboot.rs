@@ -13,7 +13,8 @@ use tokio::fs;
 const BOOT_CONFIGS: &[&str] = &[
 	"/boot/EFI/BOOT/grub.cfg",
 	"/boot/extlinux/extlinux.conf",
-	// raspberry pi 5, needs to be after extlinux since the pi 4 has one too
+	// raspberry pi without u-boot, needs to be after extlinux since the
+	// boards with u-boot have one too
 	"/boot/config.txt",
 ];
 

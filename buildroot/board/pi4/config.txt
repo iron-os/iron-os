@@ -1,0 +1,27 @@
+# created from config.templ, which gets replaced with an update
+#
+# the root partition of this config, the service reads it to detect an
+# update which was never booted
+# root=PARTUUID=ROOTFS_UUID
+
+arm_64bit=1
+
+# the kernel and its command line, both change with an update
+kernel=KERNEL_NAME
+cmdline=CMDLINE_NAME
+
+# serial console on gpio 14 (tx) and 15 (rx) as ttyAMA0
+enable_uart=1
+dtoverlay=miniuart-bt
+
+# loads the overlay of the connected dsi display: the 7" touch display
+# (800x480) and the touch display 2 (720x1280)
+display_auto_detect=1
+dtoverlay=vc4-kms-v3d
+max_framebuffers=2
+disable_overscan=1
+# the kernel reads the modes of a hdmi display itself
+disable_fw_kms_setup=1
+
+# loads the overlay of the connected camera
+camera_auto_detect=1

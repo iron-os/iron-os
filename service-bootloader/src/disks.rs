@@ -746,7 +746,7 @@ fn configure_disk(disk: &mut Disk) -> Result<(), InstallError> {
 			"/mnt/extlinux/extlinux.conf",
 		)?;
 	} else if Path::new("/mnt/config.templ").is_file() {
-		// is raspberry pi 5
+		// is raspberry pi
 		write_rpi_config(Path::new("/mnt"), &root_uuid, IMAGE_NAME)?;
 	} else {
 		return Err(io_other("bootloader not identified").into());
@@ -907,7 +907,7 @@ pub fn update(path: &str, version: &VersionInfo) -> io::Result<()> {
 			fs::rename("/boot/EFI/BOOT/grub.tmp", "/boot/EFI/BOOT/grub.cfg")?;
 		}
 		Architecture::Arm64 if Path::new("/boot/config.templ").is_file() => {
-			// is raspberry pi 5
+			// is raspberry pi
 			update_rpi_boot(
 				Path::new(path),
 				Path::new("/boot"),
@@ -971,7 +971,7 @@ pub fn update(path: &str, version: &VersionInfo) -> io::Result<()> {
 	Ok(())
 }
 
-/// Updates the boot partition of a raspberry pi 5
+/// Updates the boot partition of a raspberry pi
 ///
 /// Its firmware loads the kernel itself, there is no bootloader to update.
 fn update_rpi_boot(
@@ -997,7 +997,7 @@ fn update_rpi_boot(
 	write_rpi_config(boot, root_uuid, kernel)
 }
 
-/// Writes the cmdline and config.txt of a raspberry pi 5
+/// Writes the cmdline and config.txt of a raspberry pi
 ///
 /// Each kernel has its own cmdline file and config.txt selects both, so
 /// replacing config.txt is the only step that changes what gets booted.
