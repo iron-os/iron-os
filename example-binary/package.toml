@@ -1,3 +1,7 @@
 name = "example-binary"
 version = "v1.2.0+alpha.1"
 binary = "example-binary"
+
+[requirements]
+# built against the libraries of this image
+image = ">=2026.11.2"
