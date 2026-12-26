@@ -21,16 +21,15 @@ The Electron app (`app/main.js`):
 
 ## Building
 
-Needs a Debian 13 (trixie) amd64 host, see `build.sh`.
+Needs a Debian host (any architecture), see `build.sh`.
 
 ```bash
-./build.sh amd64
-# output/amd64/chromium
+./build.sh arm64 # or amd64
+# output/arm64/chromium
 ```
 
 ## Open points
 - the bundled libraries (mostly GTK3) should come from buildroot
-- arm64 (pi4) is not supported yet
 - the whitelist should come from `service/build-config.toml`; once this
   replaces chromium the extension, the landing page and the iframe in the
   service can be removed
