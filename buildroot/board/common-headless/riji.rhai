@@ -371,6 +371,13 @@ fn create_image_fakeroot(host_dir, binaries_dir, buildroot_dir) {
 
 	let data_uuid = trim(fs::read(binaries_dir + "/data_uuid"));
 
+	// a raspberry pi can run from the sd card without an installation, the
+	// packages and their data (e.g. the cache of the browser) need to fit
+	let data_size = "400M";
+	if fs::is_file(binaries_dir + "/using_rpi") {
+		data_size = "1G";
+	}
+
 	// execute gen_image
 	fs::delete(binaries_dir + "/data.ext2");
 	let mkfs = cmd([
@@ -382,7 +389,7 @@ fn create_image_fakeroot(host_dir, binaries_dir, buildroot_dir) {
 		"-m", "5",
 		"-L", "data",
 		binaries_dir + "/data.ext2",
-		"400M"
+		data_size
 	]);
 	mkfs.dir(binaries_dir);
 	mkfs.execute();
