@@ -1,0 +1,25 @@
+[package]
+name = "display-test"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+# versions which build with this rust-version
+resolver = "3"
+description = "Shows what works on a new touch display: picture, touch and brightness"
+
+[dependencies]
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client"] }
+rustix = { version = "1", features = ["fs"] }
+memmap2 = "0.9"
+noto-sans-mono-bitmap = { version = "0.3", default-features = false, features = [
+	"regular",
+	"size_16",
+	"size_24",
+	"unicode-basic-latin",
+] }
+tokio = { version = "1", features = ["rt", "sync"] }
+service-api = { package = "iron-os-service-api", version = "0.3.2" }
+
+[profile.release]
+lto = true
