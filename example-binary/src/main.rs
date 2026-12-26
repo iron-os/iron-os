@@ -36,6 +36,8 @@ enum SubCommand {
 	Screenshot,
 	/// Simulate a mouse click at normalized coordinates (0.0-1.0)
 	MouseClick(MouseClick),
+	/// Open a page in the browser
+	OpenPage(OpenPage),
 }
 
 #[derive(Debug, Parser)]
@@ -80,6 +82,11 @@ struct MouseClick {
 	pub x: f32,
 	/// Y coordinate (0.0-1.0, normalized)
 	pub y: f32,
+}
+
+#[derive(Debug, Parser)]
+struct OpenPage {
+	url: String,
 }
 
 #[tokio::main]
@@ -181,6 +188,12 @@ async fn main() {
 				.await
 				.expect("failed to send mouse click");
 			println!("mouse click sent");
+		}
+		Some(SubCommand::OpenPage(page)) => {
+			client
+				.open_page(page.url)
+				.await
+				.expect("could not open the page");
 		}
 		None => {
 			println!("opening https://youtube.com in 30s");
